@@ -12,15 +12,27 @@ const STATUS_PILL = {
   NEW: "status-pill-secondary",
   L1_PENDING: "status-pill-warning",
   L2_PENDING: "status-pill-warning",
+  L3_PENDING: "status-pill-warning",
   APPROVED: "status-pill-success",
   L1_REJECTED: "status-pill-danger",
   L2_REJECTED: "status-pill-danger",
+  L3_REJECTED: "status-pill-danger",
   FULFILLED: "status-pill-info",
 };
 
 // Statuses an approver can ever see, per level - drives the status filter dropdown.
-const L1_STATUS_OPTIONS = ["L1_PENDING", "L2_PENDING", "APPROVED", "L1_REJECTED", "L2_REJECTED"];
-const L2_STATUS_OPTIONS = ["L2_PENDING", "APPROVED", "L2_REJECTED"];
+const L1_STATUS_OPTIONS = ["L1_PENDING", "L2_PENDING", "L3_PENDING", "APPROVED", "L1_REJECTED", "L2_REJECTED", "L3_REJECTED"];
+const L2_STATUS_OPTIONS = ["L2_PENDING", "L3_PENDING", "APPROVED", "L2_REJECTED", "L3_REJECTED"];
+const L3_STATUS_OPTIONS = ["L3_PENDING", "APPROVED", "L3_REJECTED"];
+
+/** Plant logins: L3 PENDING. Corporate: L3 (Corporate L1) PENDING. */
+const formatReqStatus = (status, corporateViewer) => {
+  if (!status) return "-";
+  if (status === "L3_PENDING") return corporateViewer ? "L3 (Corporate L1) PENDING" : "L3 PENDING";
+  if (status === "L3_REJECTED") return corporateViewer ? "L3 (Corporate L1) REJECTED" : "L3 REJECTED";
+  if (status === "FULFILLED") return "Fulfilled";
+  return status.replace(/_/g, " ");
+};
 
 /** SCL_53: BOB-style "09-09-2026 12.45pm" in IST. */
 const formatApprovalDateTime = formatIstDateTime;
@@ -28,9 +40,15 @@ const formatApprovalDateTime = formatIstDateTime;
 const Approvals = () => {
   const navigate = useNavigate();
   const privileges = useSelector((state) => state.user.privileges) || {};
-  const isL2 = !!privileges.L2Approval;
-  const isL1 = !!privileges.L1Approval;
-  const level = isL2 ? "L2" : "L1";
+  const corporateAccess = !!useSelector((state) => state.user.corporateAccess);
+  const hasL3 = !!privileges.L3Approval;
+  const hasL2 = !!privileges.L2Approval;
+  const hasL1 = !!privileges.L1Approval;
+  const defaultLevel = hasL2 ? "L2" : hasL3 && !hasL1 ? "L3" : hasL1 ? "L1" : hasL3 ? "L3" : "L1";
+  const [level, setLevel] = useState(defaultLevel);
+  const isL2 = level === "L2";
+  const isL3 = level === "L3";
+  const showLevelTabs = hasL3 && hasL1;
 
   const [requisitions, setRequisitions] = useState([]);
   const [positionsByReq, setPositionsByReq] = useState({});
@@ -69,7 +87,11 @@ const Approvals = () => {
     setLoading(true);
     try {
       const params = { search: searchText || undefined, status: statusFilter || undefined, page: pageArg ?? page, size };
-      const res = isL2 ? await recruiterApiService.getL2Requisitions(params) : await recruiterApiService.getL1Requisitions(params);
+      const res = isL3
+        ? await recruiterApiService.getL3Requisitions(params)
+        : isL2
+          ? await recruiterApiService.getL2Requisitions(params)
+          : await recruiterApiService.getL1Requisitions(params);
       const content = res.data.data.content || [];
       setRequisitions(content);
       setTotalPages(res.data.data.totalPages || 0);
@@ -97,9 +119,11 @@ const Approvals = () => {
 
   useEffect(() => {
     setPage(0);
+    setSelected([]);
+    setStatusFilter("");
     load(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isL2]);
+  }, [level]);
 
   useEffect(() => {
     load(page);
@@ -154,8 +178,9 @@ const Approvals = () => {
     }
   };
 
-  const pendingStatus = isL2 ? "L2_PENDING" : "L1_PENDING";
-  const statusOptions = isL2 ? L2_STATUS_OPTIONS : L1_STATUS_OPTIONS;
+  const pendingStatus = isL3 ? "L3_PENDING" : isL2 ? "L2_PENDING" : "L1_PENDING";
+  const statusOptions = isL3 ? L3_STATUS_OPTIONS : isL2 ? L2_STATUS_OPTIONS : L1_STATUS_OPTIONS;
+  const levelLabel = isL3 ? "L3 (Corporate L1)" : `${level} Approver`;
 
   return (
     <div className="job-postings-page">
@@ -163,7 +188,7 @@ const Approvals = () => {
         <div className="list-card-title-wrap">
           <i className="bi bi-check2-square" />
           <span className="list-card-title">Requisition Requests</span>
-          <span className="list-card-count">({level} Approver)</span>
+          <span className="list-card-count">({levelLabel})</span>
         </div>
         {selected.length > 0 && (
           <div className="d-flex gap-2 align-items-center">
@@ -179,6 +204,25 @@ const Approvals = () => {
           </div>
         )}
       </div>
+
+      {showLevelTabs && (
+        <div className="btn-group mb-3" role="group">
+          <button
+            type="button"
+            className={`btn btn-sm ${level === "L1" ? "btn-primary" : "btn-outline-primary"}`}
+            onClick={() => setLevel("L1")}
+          >
+            L1 (Corporate)
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${level === "L3" ? "btn-primary" : "btn-outline-primary"}`}
+            onClick={() => setLevel("L3")}
+          >
+            L3 (Plant → Corporate L1)
+          </button>
+        </div>
+      )}
 
       <div className="row filters-row g-2 mb-3 align-items-center">
         <div className="col-lg col-md-4">
@@ -196,7 +240,7 @@ const Approvals = () => {
           <select className="form-select filter-pill" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="">All Status</option>
             {statusOptions.map((s) => (
-              <option key={s} value={s}>{s.replace(/_/g, " ")}</option>
+              <option key={s} value={s}>{formatReqStatus(s, corporateAccess || isL3)}</option>
             ))}
           </select>
         </div>
@@ -244,7 +288,7 @@ const Approvals = () => {
                     <div className="d-flex align-items-center gap-2 mb-1">
                       <span className="badge bg-light text-dark border">{req.requisitionCode}</span>
                       <span className={`status-pill ${STATUS_PILL[req.status] || "status-pill-secondary"}`}>
-                        {req.status === "FULFILLED" ? "Fulfilled" : req.status.replace(/_/g, " ")}
+                        {formatReqStatus(req.status, corporateAccess || isL3)}
                       </span>
                     </div>
                     <div className="d-flex align-items-center gap-2 req-title-row">

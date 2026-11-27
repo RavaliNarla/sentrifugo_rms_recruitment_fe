@@ -9,8 +9,8 @@ const QUICK_ACCESS = [
   { to: "/job-postings", privilege: "JobPostings", icon: "bi-briefcase-fill", label: "Job Postings", desc: "Requisitions & positions" },
   { to: "/candidate-workflow", anyPrivilege: ["CandidatePool", "InterviewPool", "CompensationPool", "OfferPool"], icon: "bi-people-fill", label: "Candidate Management", desc: "Screening to offer" },
   { to: "/committee-management", privilege: "CommitteeManagement", icon: "bi-diagram-3-fill", label: "Panel Management", desc: "Panels & schedules" },
-  { to: "/approvals", anyPrivilege: ["L1Approval", "L2Approval"], icon: "bi-check2-square", label: "Requisition Approvals", desc: "Requisition sign-off" },
-  { to: "/offer-approvals", anyPrivilege: ["L1Approval", "L2Approval"], icon: "bi-envelope-check", label: "Offer Approvals", desc: "Offer letter sign-off" },
+  { to: "/approvals", anyPrivilege: ["L1Approval", "L2Approval", "L3Approval"], icon: "bi-check2-square", label: "Requisition Approvals", desc: "Requisition sign-off" },
+  { to: "/offer-approvals", anyPrivilege: ["L1Approval", "L2Approval", "L3Approval"], icon: "bi-envelope-check", label: "Offer Approvals", desc: "Offer letter sign-off" },
   { to: "/interviewer", privilege: "Interview", icon: "bi-person-video3", label: "My Interviews", desc: "Score candidates" },
   { to: "/admin/users", privilege: "Admin", icon: "bi-people", label: "Users", desc: "Manage users" },
 ];
@@ -18,7 +18,7 @@ const QUICK_ACCESS = [
 /** SCL_38: tip under Quick access, matched to what that login can actually do.
  * Approvers (L1/L2) are checked before JobPostings so Admin+Approver users don't get the recruiter strip. */
 const roleTip = (privileges = {}) => {
-  const isApprover = !!(privileges.L1Approval || privileges.L2Approval);
+  const isApprover = !!(privileges.L1Approval || privileges.L2Approval || privileges.L3Approval);
   if (isApprover && privileges.Admin) {
     return "Use the navigation on the left to approve requisitions and offer letters, and to manage users and master data.";
   }

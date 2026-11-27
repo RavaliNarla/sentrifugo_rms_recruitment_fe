@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
+import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import recruiterApiService from "../../core/recruiterApiService";
 import masterApiService from "../../core/masterApiService";
@@ -40,6 +41,8 @@ const AddPosition = () => {
   const navigate = useNavigate();
   const { requisitionId } = useParams();
   const location = useLocation();
+  const currentUser = useSelector((s) => s.user);
+  const plantLocationLocked = Boolean(currentUser?.locationId) && !currentUser?.corporateAccess;
   const editingPosition = location.state?.position;
   const viewOnly = location.state?.viewOnly === true;
   const returnTo = location.state?.returnTo || "/job-postings";
@@ -53,7 +56,10 @@ const AddPosition = () => {
   const [specializations, setSpecializations] = useState([]);
   const [certifications, setCertifications] = useState([]);
   const [approvedByRoles, setApprovedByRoles] = useState([]);
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [form, setForm] = useState(() => ({
+    ...EMPTY_FORM,
+    locationId: plantLocationLocked ? (currentUser.locationId || "") : "",
+  }));
   const [approvalDoc, setApprovalDoc] = useState(null);
   const [saving, setSaving] = useState(false);
   const [autofillPrompt, setAutofillPrompt] = useState(null);
@@ -62,7 +68,7 @@ const AddPosition = () => {
   const fieldRefs = useRef({});
 
   const departmentLocked = Boolean(requisition?.departmentId);
-  const locationLocked = Boolean(requisition?.locationId);
+  const locationLocked = Boolean(requisition?.locationId) || plantLocationLocked;
 
   const deptLinkedToLocation = (dept, loc) => {
     if (!dept || !loc) return true;
@@ -119,7 +125,9 @@ const AddPosition = () => {
           setForm((prev) => ({
             ...prev,
             departmentId: req.departmentId || prev.departmentId,
-            locationId: req.locationId || prev.locationId,
+            locationId: plantLocationLocked
+              ? (currentUser.locationId || prev.locationId)
+              : (req.locationId || prev.locationId),
           }));
           if (req.departmentId) {
             loadPositionTitles(req.departmentId);
@@ -384,8 +392,11 @@ const AddPosition = () => {
           <option value="">Select</option>
           {filteredLocations.map((l) => <option key={l.id} value={l.id}>{l.name}{l.code ? ` (${l.code})` : ""}</option>)}
         </select>
-        {locationLocked && (
+        {Boolean(requisition?.locationId) && (
           <small className="text-muted">Fixed by this requisition.</small>
+        )}
+        {plantLocationLocked && !requisition?.locationId && (
+          <small className="text-muted">Fixed to your work location ({currentUser.locationName || "plant"}).</small>
         )}
         {!locationLocked && form.departmentId && (
           <small className="text-muted">Locations filtered by this department&apos;s HRMS business units.</small>

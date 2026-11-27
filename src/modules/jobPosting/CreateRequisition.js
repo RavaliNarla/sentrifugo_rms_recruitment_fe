@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import recruiterApiService from "../../core/recruiterApiService";
 import masterApiService from "../../core/masterApiService";
@@ -24,6 +25,8 @@ const emptyForm = () => ({
 const CreateRequisition = () => {
   const navigate = useNavigate();
   const routeLocation = useLocation();
+  const currentUser = useSelector((s) => s.user);
+  const plantLocationLocked = Boolean(currentUser?.locationId) && !currentUser?.corporateAccess;
   const editingRequisition = routeLocation.state?.requisition;
   const viewOnly = routeLocation.state?.viewOnly === true;
   const returnTo = routeLocation.state?.returnTo || "/job-postings";
@@ -38,7 +41,10 @@ const CreateRequisition = () => {
           departmentId: editingRequisition.departmentId || "",
           locationId: editingRequisition.locationId || "",
         }
-      : emptyForm()
+      : {
+          ...emptyForm(),
+          locationId: plantLocationLocked ? (currentUser.locationId || "") : "",
+        }
   );
   const [departments, setDepartments] = useState([]);
   const [locations, setLocations] = useState([]);
@@ -46,15 +52,21 @@ const CreateRequisition = () => {
   const [saving, setSaving] = useState(false);
   const submittingRef = useRef(false);
   const scopeLocked = Boolean(editingRequisition);
+  const locationLocked = scopeLocked || plantLocationLocked;
 
   useEffect(() => {
     masterApiService.getDepartments()
       .then((res) => setDepartments(res.data.data || []))
       .catch(() => toast.error("Failed to load departments"));
     masterApiService.getLocations()
-      .then((res) => setLocations(res.data.data || []))
+      .then((res) => {
+        setLocations(res.data.data || []);
+        if (plantLocationLocked && currentUser?.locationId) {
+          setForm((prev) => ({ ...prev, locationId: currentUser.locationId }));
+        }
+      })
       .catch(() => toast.error("Failed to load locations"));
-  }, []);
+  }, [plantLocationLocked, currentUser?.locationId]);
 
   const deptLinkedToLocation = (dept, loc) => {
     if (!dept || !loc) return true;
@@ -85,7 +97,7 @@ const CreateRequisition = () => {
         const dept = departments.find((d) => d.id === next.departmentId);
         if (!deptLinkedToLocation(dept, loc)) next.departmentId = "";
       }
-      if (field === "departmentId" && value && next.locationId) {
+      if (field === "departmentId" && value && next.locationId && !plantLocationLocked) {
         const dept = departments.find((d) => d.id === value);
         const loc = locations.find((l) => l.id === next.locationId);
         if (!deptLinkedToLocation(dept, loc)) next.locationId = "";
@@ -221,17 +233,22 @@ const CreateRequisition = () => {
           <select
             className="form-select"
             value={form.locationId}
-            disabled={viewOnly || scopeLocked}
+            disabled={viewOnly || locationLocked}
             onChange={(e) => setField("locationId", e.target.value)}
           >
-            <option value="">Any / Not Fixed</option>
+            {!plantLocationLocked && <option value="">Any / Not Fixed</option>}
             {filteredLocations.map((l) => (
               <option key={l.id} value={l.id}>{locLabel(l)}</option>
             ))}
           </select>
         </div>
       </div>
-      {!scopeLocked && (
+      {plantLocationLocked && !scopeLocked && (
+        <small className="text-muted d-block mb-3" style={{ marginTop: "-0.5rem" }}>
+          Location is fixed to your work location ({currentUser.locationName || "plant"}). Corporate HR can choose any location.
+        </small>
+      )}
+      {!scopeLocked && !plantLocationLocked && (
         <small className="text-muted d-block mb-3" style={{ marginTop: "-0.5rem" }}>
           Department and Location options follow HRMS links. If either is selected, positions under this requisition use those values (and the requisition code includes their codes).
         </small>

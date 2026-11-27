@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
-import { useSelector } from "react-redux";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
 import authApiService from "../core/authApiService";
+import { logoutToUnauthorized } from "../core/sessionLogout";
 import { getPageMeta } from "./pageMeta";
 import { formatIstNotifTime } from "../shared/dateFormat";
 
@@ -23,6 +24,8 @@ const formatRole = (role = "") =>
 const Topbar = () => {
   const user = useSelector((state) => state.user);
   const location = useLocation();
+  const navigate = useNavigate();
+  const dispatch = useDispatch();
 
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
@@ -96,6 +99,12 @@ const Topbar = () => {
   const meta = getPageMeta(location.pathname, user);
   const badgeLabel = unreadCount > 99 ? "99+" : String(unreadCount);
 
+  /** Client-only logout: drop RMS + HRMS handoff tokens; show unauthorized until re-entry from HRMS. */
+  const handleLogout = () => {
+    setShowUserMenu(false);
+    logoutToUnauthorized(dispatch, navigate);
+  };
+
   return (
     <div className="topbar">
       <div>
@@ -155,9 +164,19 @@ const Topbar = () => {
               className="position-absolute end-0 mt-2 topbar-profile-menu"
               style={{ top: "100%", zIndex: 1050 }}
             >
-              <div className="topbar-profile-row">
-                <span className="topbar-profile-label">Employee code</span>
-                <span className="topbar-profile-value">{user.employeeId || "—"}</span>
+              <div className="topbar-profile-row topbar-profile-row-code">
+                <div className="topbar-profile-code-block">
+                  <span className="topbar-profile-label">Employee code</span>
+                  <span className="topbar-profile-value">{user.employeeId || "—"}</span>
+                </div>
+                <button
+                  type="button"
+                  className="topbar-logout-btn"
+                  title="Log out of Recruitment"
+                  onClick={handleLogout}
+                >
+                  Logout
+                </button>
               </div>
               <div className="topbar-profile-row">
                 <span className="topbar-profile-label">Email</span>

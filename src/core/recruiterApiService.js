@@ -14,6 +14,7 @@ const recruiterApiService = {
   getApprovedRequisitions: () => recruiterApi.get("/job-requisitions/approved"),
   getL1Requisitions: (params) => recruiterApi.get("/job-requisitions/l1-requisitions", { params }),
   getL2Requisitions: (params) => recruiterApi.get("/job-requisitions/l2-requisitions", { params }),
+  getL3Requisitions: (params) => recruiterApi.get("/job-requisitions/l3-requisitions", { params }),
   submitForApproval: (requisitionIds) => recruiterApi.post("/job-requisitions/submit-for-approval", requisitionIds),
   approveOrReject: (payload) => recruiterApi.post("/job-requisitions/approve-reject", payload),
   markFulfilled: (id) => recruiterApi.post(`/job-requisitions/${id}/fulfil`),

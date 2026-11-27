@@ -15,7 +15,7 @@ const Sidebar = () => {
 
   const showCandidateWorkflow =
     privileges.CandidatePool || privileges.InterviewPool || privileges.CompensationPool || privileges.OfferPool;
-  const showApprovals = privileges.L1Approval || privileges.L2Approval;
+  const showApprovals = privileges.L1Approval || privileges.L2Approval || privileges.L3Approval;
 
   return (
     <aside className="sidebar">

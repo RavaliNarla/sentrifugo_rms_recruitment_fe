@@ -11,12 +11,20 @@ const APPROVER_OPTIONS = [
   { value: "L1", label: "L1 Approver" },
   { value: "L2", label: "L2 Approver" },
 ];
-const EMPTY_FORM = { name: "", role: "", email: "", password: "", approverAccess: "NONE" };
+const EMPTY_FORM = {
+  name: "",
+  role: "",
+  email: "",
+  password: "",
+  approverAccess: "NONE",
+  approverLocationId: "",
+};
 
 const formatRoleLabel = (user) => {
   const role = user?.role || "";
-  if (user?.approverAccess === "L1") return `${role} + L1 Approver`;
-  if (user?.approverAccess === "L2") return `${role} + L2 Approver`;
+  const loc = user?.approverLocationName ? ` @ ${user.approverLocationName}` : "";
+  if (user?.approverAccess === "L1") return `${role} + L1 Approver${loc}`;
+  if (user?.approverAccess === "L2") return `${role} + L2 Approver${loc}`;
   return role;
 };
 
@@ -51,6 +59,7 @@ const UsersPage = () => {
     candidates: [],
     loadingCandidates: false,
   });
+  const [locations, setLocations] = useState([]);
 
   const setField = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -124,6 +133,16 @@ const UsersPage = () => {
     loadUsers(searchText, page, size);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, size]);
+
+  useEffect(() => {
+    masterApiService
+      .getLocations("")
+      .then((res) => {
+        const data = res.data?.data;
+        setLocations(Array.isArray(data) ? data : data?.content || []);
+      })
+      .catch(() => setLocations([]));
+  }, []);
 
   const prevSearchTextRef = useRef(searchText);
   useEffect(() => {
@@ -202,6 +221,7 @@ const UsersPage = () => {
       email: user.email,
       password: "",
       approverAccess: user.approverAccess || "NONE",
+      approverLocationId: user.approverLocationId || "",
     });
     setErrors({});
     setShowModal(true);
@@ -221,6 +241,9 @@ const UsersPage = () => {
       if (!form.name.trim()) next.name = "Full Name is required";
       if (!form.role) next.role = "Role is required";
     }
+    if ((form.approverAccess === "L1" || form.approverAccess === "L2") && !form.approverLocationId) {
+      next.approverLocationId = "Select a location for this Approver slot";
+    }
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -236,6 +259,10 @@ const UsersPage = () => {
           role: form.role,
           email: form.email,
           approverAccess: form.approverAccess || "NONE",
+          approverLocationId:
+            form.approverAccess === "L1" || form.approverAccess === "L2"
+              ? form.approverLocationId || null
+              : null,
         };
         if (replacementUserId) payload.replacementUserId = replacementUserId;
         await masterApiService.updateUser(editing.id, payload);
@@ -246,7 +273,13 @@ const UsersPage = () => {
           role: form.role,
           email: selectedEmployee.email,
           employeeId: selectedEmployee.employeeId,
+          locationHrmsId: selectedEmployee.locationHrmsId || undefined,
+          locationName: selectedEmployee.locationName || undefined,
           approverAccess: form.approverAccess || "NONE",
+          approverLocationId:
+            form.approverAccess === "L1" || form.approverAccess === "L2"
+              ? form.approverLocationId || null
+              : null,
         });
         const created = res.data?.data;
         toast.success(
@@ -330,7 +363,19 @@ const UsersPage = () => {
         className="form-select"
         value={form.approverAccess || "NONE"}
         disabled={disabled}
-        onChange={(e) => setField("approverAccess", e.target.value)}
+        onChange={(e) => {
+          const next = e.target.value;
+          setForm((prev) => ({
+            ...prev,
+            approverAccess: next,
+            approverLocationId: next === "NONE" ? "" : prev.approverLocationId,
+          }));
+          setErrors((prev) => ({
+            ...prev,
+            approverAccess: undefined,
+            approverLocationId: next === "NONE" ? undefined : prev.approverLocationId,
+          }));
+        }}
       >
         {APPROVER_OPTIONS.map((opt) => (
           <option key={opt.value} value={opt.value}>
@@ -338,8 +383,29 @@ const UsersPage = () => {
           </option>
         ))}
       </select>
+      {(form.approverAccess === "L1" || form.approverAccess === "L2") && (
+        <div className="mt-2">
+          <label className="form-label">Approver location <span className="text-danger">*</span></label>
+          <select
+            className={`form-select ${errors.approverLocationId ? "is-invalid" : ""}`}
+            value={form.approverLocationId || ""}
+            disabled={disabled}
+            onChange={(e) => setField("approverLocationId", e.target.value)}
+          >
+            <option value="">Select location / business unit</option>
+            {locations.map((loc) => (
+              <option key={loc.id} value={loc.id}>
+                {loc.name}{loc.code ? ` (${loc.code})` : ""}
+              </option>
+            ))}
+          </select>
+          {errors.approverLocationId && (
+            <div className="invalid-feedback d-block">{errors.approverLocationId}</div>
+          )}
+        </div>
+      )}
       <div className="text-muted fs-13 mt-1">
-        Only one L1 Approver and one L2 Approver can be active at a time.
+        One L1 and one L2 Approver per location. Corporate L1 also acts as L3 for plant requisitions.
       </div>
     </div>
   );
@@ -457,7 +523,14 @@ const UsersPage = () => {
                               key={hit.id || `${employeeId}-${email}`}
                               onClick={() => {
                                 skipDirectorySearchRef.current = true;
-                                setSelectedEmployee({ name, employeeId, email, designation });
+                                setSelectedEmployee({
+                                  name,
+                                  employeeId,
+                                  email,
+                                  designation,
+                                  locationHrmsId: hit.businessUnitId || hit.business_unit_id || "",
+                                  locationName: hit.businessUnitName || hit.business_unit_name || "",
+                                });
                                 setDirectoryHits([]);
                                 setDirectoryOpen(false);
                                 setDirectoryQuery(name);

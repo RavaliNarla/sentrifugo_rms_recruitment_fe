@@ -55,7 +55,7 @@ function App() {
           element={
             <PrivateRoute>
               {/* Also reachable read-only from Requisition Approvals, so L1/L2 approvers without JobPostings need access too. */}
-              <PrivilegeRoute privilegesRequired={["JobPostings", "L1Approval", "L2Approval"]}>{withLayout(<CreateRequisition />)}</PrivilegeRoute>
+              <PrivilegeRoute privilegesRequired={["JobPostings", "L1Approval", "L2Approval", "L3Approval"]}>{withLayout(<CreateRequisition />)}</PrivilegeRoute>
             </PrivateRoute>
           }
         />
@@ -64,7 +64,7 @@ function App() {
           element={
             <PrivateRoute>
               {/* Also reachable read-only from Requisition Approvals, so L1/L2 approvers without JobPostings need access too. */}
-              <PrivilegeRoute privilegesRequired={["JobPostings", "L1Approval", "L2Approval"]}>{withLayout(<AddPosition />)}</PrivilegeRoute>
+              <PrivilegeRoute privilegesRequired={["JobPostings", "L1Approval", "L2Approval", "L3Approval"]}>{withLayout(<AddPosition />)}</PrivilegeRoute>
             </PrivateRoute>
           }
         />
@@ -73,7 +73,7 @@ function App() {
           path="/approvals"
           element={
             <PrivateRoute>
-              <PrivilegeRoute privilegesRequired={["L1Approval", "L2Approval"]}>{withLayout(<Approvals />)}</PrivilegeRoute>
+              <PrivilegeRoute privilegesRequired={["L1Approval", "L2Approval", "L3Approval"]}>{withLayout(<Approvals />)}</PrivilegeRoute>
             </PrivateRoute>
           }
         />
@@ -82,7 +82,7 @@ function App() {
           path="/offer-approvals"
           element={
             <PrivateRoute>
-              <PrivilegeRoute privilegesRequired={["L1Approval", "L2Approval"]}>{withLayout(<OfferApprovals />)}</PrivilegeRoute>
+              <PrivilegeRoute privilegesRequired={["L1Approval", "L2Approval", "L3Approval"]}>{withLayout(<OfferApprovals />)}</PrivilegeRoute>
             </PrivateRoute>
           }
         />

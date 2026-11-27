@@ -12,35 +12,42 @@ import "../jobPosting/JobPostings.css";
 const STATUS_BADGE = {
   L1_PENDING: "warning",
   L2_PENDING: "warning",
+  L3_PENDING: "warning",
   SENT: "success",
   L1_REJECTED: "danger",
   L2_REJECTED: "danger",
+  L3_REJECTED: "danger",
 };
 
 // Statuses an approver can ever see, per level - drives the status filter dropdown.
-const L1_STATUS_OPTIONS = ["L1_PENDING", "L2_PENDING", "SENT", "L1_REJECTED", "L2_REJECTED"];
-const L2_STATUS_OPTIONS = ["L2_PENDING", "SENT", "L2_REJECTED"];
+const L1_STATUS_OPTIONS = ["L1_PENDING", "L2_PENDING", "L3_PENDING", "SENT", "L1_REJECTED", "L2_REJECTED", "L3_REJECTED"];
+const L2_STATUS_OPTIONS = ["L2_PENDING", "L3_PENDING", "SENT", "L2_REJECTED", "L3_REJECTED"];
 
 /** SCL_53-style "09-09-2026 12.45pm" in IST. */
 const formatApprovalDateTime = formatIstDateTime;
 
 const OFFER_STATUS_LABELS = {
   SENT: "OFFER LETTER SENT",
+  L3_PENDING: "L3 (Corporate L1) PENDING",
+  L3_REJECTED: "L3 (Corporate L1) REJECTED",
 };
 
-const getOfferStatusLabel = (status) =>
-  OFFER_STATUS_LABELS[status] || (status ? String(status).replace(/_/g, " ") : "-");
+const getOfferStatusLabel = (status, corporateViewer) => {
+  if (status === "L3_PENDING") return corporateViewer ? "L3 (Corporate L1) PENDING" : "L3 PENDING";
+  if (status === "L3_REJECTED") return corporateViewer ? "L3 (Corporate L1) REJECTED" : "L3 REJECTED";
+  return OFFER_STATUS_LABELS[status] || (status ? String(status).replace(/_/g, " ") : "-");
+};
 
 /**
- * Offer Letter approval (Section 12/16 of the requirements doc) - the second of
- * the two retained approval flows. Only after L2 approves is the offer letter
- * automatically emailed to the candidate.
+ * Offer Letter approval (Section 12/16): L1 -> L2 (-> L3 Corporate L1 for plant) then email (UAT_34).
  */
 const OfferApprovals = () => {
   const privileges = useSelector((state) => state.user.privileges) || {};
+  const corporateAccess = !!useSelector((state) => state.user.corporateAccess);
   const isL2 = !!privileges.L2Approval;
   const isL1 = !!privileges.L1Approval;
-  const level = isL2 ? "L2" : "L1";
+  const hasL3 = !!privileges.L3Approval;
+  const level = isL2 ? "L2" : hasL3 && !isL1 ? "L3" : "L1";
   const filePreview = useFilePreview();
 
   const [offers, setOffers] = useState([]);
@@ -95,8 +102,13 @@ const OfferApprovals = () => {
 
   const closeApprovalHistory = () => setHistoryModal({ show: false, offer: null, rows: [], loading: false });
 
-  const pendingStatus = isL2 ? "L2_PENDING" : "L1_PENDING";
+  const canActOn = (status) => {
+    if (isL2) return status === "L2_PENDING";
+    if (hasL3) return status === "L1_PENDING" || status === "L3_PENDING";
+    return status === "L1_PENDING";
+  };
   const statusOptions = isL2 ? L2_STATUS_OPTIONS : L1_STATUS_OPTIONS;
+  const levelLabel = hasL3 && !isL2 ? "L1 / L3 (Corporate L1)" : `${level} Approver`;
 
   // Guards against overlapping fetches (e.g. React StrictMode's dev-only double-invoke on mount).
   const loadInFlightRef = useRef(false);
@@ -185,7 +197,7 @@ const OfferApprovals = () => {
         <div className="list-card-title-wrap">
           <i className="bi bi-envelope-paper-fill" />
           <span className="list-card-title">Offer Letter Requests</span>
-          <span className="list-card-count">({level} Approver)</span>
+          <span className="list-card-count">({levelLabel})</span>
         </div>
         {selected.length > 0 && (
           <div className="d-flex gap-2 align-items-center">
@@ -246,7 +258,7 @@ const OfferApprovals = () => {
           <select className="form-select filter-pill" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="">All Status</option>
             {statusOptions.map((s) => (
-              <option key={s} value={s}>{s.replace(/_/g, " ")}</option>
+              <option key={s} value={s}>{getOfferStatusLabel(s, corporateAccess || hasL3)}</option>
             ))}
           </select>
         </div>
@@ -270,17 +282,17 @@ const OfferApprovals = () => {
         offers.map((offer) => (
           <div className="card mb-2" key={offer.id}>
             <div className="card-body d-flex align-items-start gap-2">
-              {(isL1 || isL2) && (
+              {(isL1 || isL2 || hasL3) && (
                 <input
                   type="checkbox"
                   className="form-check-input mt-1"
                   checked={selected.includes(offer.candidateId)}
-                  disabled={offer.status !== pendingStatus}
+                  disabled={!canActOn(offer.status)}
                   onChange={() => toggleSelect(offer.candidateId)}
                 />
               )}
               <div className="flex-grow-1">
-                <span className={`badge bg-${STATUS_BADGE[offer.status] || "secondary"} me-2`}>{getOfferStatusLabel(offer.status)}</span>
+                <span className={`badge bg-${STATUS_BADGE[offer.status] || "secondary"} me-2`}>{getOfferStatusLabel(offer.status, corporateAccess || hasL3)}</span>
                 <span className="fw-bold">{offer.candidateName}</span>
                 {offer.positionTitleName && <span className="text-muted"> — {offer.positionTitleName}</span>}
                 {offer.requisitionCode && <span className="text-muted"> ({offer.requisitionCode})</span>}

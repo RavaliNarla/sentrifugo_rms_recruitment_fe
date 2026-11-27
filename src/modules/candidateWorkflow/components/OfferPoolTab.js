@@ -14,8 +14,10 @@ const OFFER_STATUS_PILL = {
   GENERATED: "status-pill-secondary",
   L1_PENDING: "status-pill-warning",
   L2_PENDING: "status-pill-warning",
+  L3_PENDING: "status-pill-warning",
   L1_REJECTED: "status-pill-danger",
   L2_REJECTED: "status-pill-danger",
+  L3_REJECTED: "status-pill-danger",
   SENT: "status-pill-info",
   ACCEPTED: "status-pill-success",
   SENT_TO_ONBOARDING: "status-pill-info",
@@ -27,8 +29,10 @@ const OFFER_STATUS_LABELS = {
   GENERATED: "GENERATED",
   L1_PENDING: "L1 PENDING",
   L2_PENDING: "L2 PENDING",
+  L3_PENDING: "L3 PENDING",
   L1_REJECTED: "L1 REJECTED",
   L2_REJECTED: "L2 REJECTED",
+  L3_REJECTED: "L3 REJECTED",
   SENT: "OFFER LETTER SENT",
   ACCEPTED: "OFFER ACCEPTED",
   SENT_TO_ONBOARDING: "SENT TO ONBOARDING",
@@ -39,7 +43,7 @@ const OFFER_STATUS_LABELS = {
 // Offer Pool status filter: offer status, plus candidates with no offer generated yet.
 const OFFER_FILTER_OPTIONS = [
   { value: "NOT_GENERATED", label: "Not Generated" },
-  ...["GENERATED", "L1_PENDING", "L2_PENDING", "L1_REJECTED", "L2_REJECTED", "SENT", "ACCEPTED", "SENT_TO_ONBOARDING", "REJECTED", "EXPIRED"]
+  ...["GENERATED", "L1_PENDING", "L2_PENDING", "L3_PENDING", "L1_REJECTED", "L2_REJECTED", "L3_REJECTED", "SENT", "ACCEPTED", "SENT_TO_ONBOARDING", "REJECTED", "EXPIRED"]
     .map((s) => ({ value: s, label: OFFER_STATUS_LABELS[s] || s.replace(/_/g, " ") })),
 ];
 
@@ -67,7 +71,7 @@ const dayAfter = (dateStr) => {
 // L1_PENDING/L2_PENDING are also locked - an offer already submitted for approval can't be
 // silently regenerated out from under the approver; it must be decided (or rejected) first.
 // SENT_TO_ONBOARDING is terminal for generate; ACCEPTED is selectable only for Send to Onboarding.
-const LOCKED_OFFER_STATUSES = ["ACCEPTED", "SENT_TO_ONBOARDING", "REJECTED", "L1_PENDING", "L2_PENDING"];
+const LOCKED_OFFER_STATUSES = ["ACCEPTED", "SENT_TO_ONBOARDING", "REJECTED", "L1_PENDING", "L2_PENDING", "L3_PENDING"];
 
 const OfferPoolTab = ({ positionId, isActive }) => {
   const [candidates, setCandidates] = useState([]);
