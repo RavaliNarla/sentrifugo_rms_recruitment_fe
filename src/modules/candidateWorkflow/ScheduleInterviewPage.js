@@ -91,12 +91,6 @@ const ScheduleInterviewPage = () => {
   const goBack = () => navigate("/candidate-workflow", { state: { restore: returnTo } });
 
   useEffect(() => {
-    recruiterApiService.getPanels()
-      .then((res) => setPanels(res.data.data || []))
-      .catch(() => toast.error("Failed to load panels"));
-  }, []);
-
-  useEffect(() => {
     if (!returnTo.requisitionId) return;
     Promise.all([
       recruiterApiService.getRequisition(returnTo.requisitionId).catch(() => null),
@@ -108,6 +102,10 @@ const ScheduleInterviewPage = () => {
         req ? `${req.requisitionCode} - ${req.title}` : null,
         pos ? `${pos.positionTitleName} - ${pos.locationName}` : null,
       ].filter(Boolean).join(" · "));
+      const locationId = pos?.locationId || undefined;
+      recruiterApiService.getPanels(locationId ? { locationId } : undefined)
+        .then((res) => setPanels(res.data.data || []))
+        .catch(() => toast.error("Failed to load panels"));
     });
   }, [returnTo]);
 

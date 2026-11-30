@@ -245,12 +245,12 @@ const CreateRequisition = () => {
       </div>
       {plantLocationLocked && !scopeLocked && (
         <small className="text-muted d-block mb-3" style={{ marginTop: "-0.5rem" }}>
-          Location is fixed to your work location ({currentUser.locationName || "plant"}). Corporate HR can choose any location.
+          Location is fixed to your work location ({currentUser.locationName || "plant"}).
         </small>
       )}
       {!scopeLocked && !plantLocationLocked && (
         <small className="text-muted d-block mb-3" style={{ marginTop: "-0.5rem" }}>
-          Department and Location options follow HRMS links. If either is selected, positions under this requisition use those values (and the requisition code includes their codes).
+          Department and Location options follow HRMS links. Corporate creators may set any header; positions can still be mixed plants. Approval always uses Corporate L1/L2 when you create the requisition.
         </small>
       )}
       {scopeLocked && (

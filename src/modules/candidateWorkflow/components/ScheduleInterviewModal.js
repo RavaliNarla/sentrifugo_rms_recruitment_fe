@@ -73,7 +73,7 @@ const newBreakId = () => `brk-${Date.now()}-${Math.random().toString(36).slice(2
 /**
  * One-day schedule: panel + date + window, optional breaks, per-candidate slot edits.
  */
-const ScheduleInterviewModal = ({ candidates, round = 1, mode = "schedule", onClose, onScheduled }) => {
+const ScheduleInterviewModal = ({ candidates, round = 1, mode = "schedule", onClose, onScheduled, locationId }) => {
   const [panels, setPanels] = useState([]);
   const [panelId, setPanelId] = useState("");
   const [interviewDate, setInterviewDate] = useState("");
@@ -96,10 +96,15 @@ const ScheduleInterviewModal = ({ candidates, round = 1, mode = "schedule", onCl
   };
 
   useEffect(() => {
-    recruiterApiService.getPanels()
+    const loc =
+      locationId ||
+      candidates?.[0]?.locationId ||
+      candidates?.[0]?.positionLocationId ||
+      undefined;
+    recruiterApiService.getPanels(loc ? { locationId: loc } : undefined)
       .then((res) => setPanels(res.data.data || []))
       .catch(() => toast.error("Failed to load panels"));
-  }, []);
+  }, [locationId, candidates]);
 
   // Auto-fill non-manual assignments whenever window / duration / breaks / candidates change.
   useEffect(() => {

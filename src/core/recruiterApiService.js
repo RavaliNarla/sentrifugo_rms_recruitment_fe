@@ -80,7 +80,7 @@ const recruiterApiService = {
   createPanel: (payload) => recruiterApi.post("/interview-panels/add", payload),
   updatePanel: (id, payload) => recruiterApi.put(`/interview-panels/update/${id}`, payload),
   deletePanel: (id) => recruiterApi.delete(`/interview-panels/delete/${id}`),
-  getPanels: () => recruiterApi.get("/interview-panels/all"),
+  getPanels: (params) => recruiterApi.get("/interview-panels/all", { params }),
   searchPanels: (params) => recruiterApi.get("/interview-panels/search", { params }),
 
   // Interview scheduling

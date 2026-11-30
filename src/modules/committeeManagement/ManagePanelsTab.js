@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import recruiterApiService from "../../core/recruiterApiService";
 import masterApiService from "../../core/masterApiService";
@@ -6,6 +7,8 @@ import ConfirmModal from "../../shared/ConfirmModal";
 import Pagination from "../../shared/Pagination";
 
 const ManagePanelsTab = () => {
+  const currentUser = useSelector((s) => s.user);
+  const corporateAccess = Boolean(currentUser?.corporateAccess);
   const [panels, setPanels] = useState([]);
   const [members, setMembers] = useState([]);
   const [name, setName] = useState("");
@@ -18,6 +21,12 @@ const ManagePanelsTab = () => {
   const [totalPages, setTotalPages] = useState(0);
   const [errors, setErrors] = useState({});
   const [confirmState, setConfirmState] = useState({ show: false, message: "", onConfirm: null });
+
+  const selectedLocationId = useMemo(() => {
+    if (!selectedMembers.length) return null;
+    const first = members.find((m) => m.id === selectedMembers[0]);
+    return first?.locationId || null;
+  }, [selectedMembers, members]);
 
   const askConfirm = (message, action) => setConfirmState({ show: true, message, onConfirm: action });
   const closeConfirm = () => setConfirmState({ show: false, message: "", onConfirm: null });
@@ -74,6 +83,24 @@ const ManagePanelsTab = () => {
     const next = {};
     if (!name.trim()) next.name = "Panel Name is required";
     if (selectedMembers.length === 0) next.members = "Select at least one panel member";
+    else {
+      const locs = new Set(
+        selectedMembers
+          .map((id) => members.find((m) => m.id === id)?.locationId)
+          .filter(Boolean)
+      );
+      if (locs.size > 1) {
+        next.members = "A panel must contain members from only one location";
+      }
+      const roles = new Set(
+        selectedMembers
+          .map((id) => (members.find((m) => m.id === id)?.role || "").toLowerCase())
+          .filter(Boolean)
+      );
+      if (roles.size > 1) {
+        next.members = "A panel must contain only Recruiters or only Committee Members";
+      }
+    }
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -133,7 +160,26 @@ const ManagePanelsTab = () => {
   };
 
   const toggleMember = (id) => {
-    setSelectedMembers((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    const member = members.find((m) => m.id === id);
+    setSelectedMembers((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length === 0) return [id];
+      const anchor = members.find((m) => m.id === prev[0]);
+      if (anchor?.locationId && member?.locationId && anchor.locationId !== member.locationId) {
+        setErrors((e) => ({ ...e, members: "A panel must contain members from only one location" }));
+        return prev;
+      }
+      const anchorRole = (anchor?.role || "").toLowerCase();
+      const nextRole = (member?.role || "").toLowerCase();
+      if (anchorRole && nextRole && anchorRole !== nextRole) {
+        setErrors((e) => ({
+          ...e,
+          members: "A panel must contain only Recruiters or only Committee Members",
+        }));
+        return prev;
+      }
+      return [...prev, id];
+    });
     setErrors((prev) => (prev.members ? { ...prev, members: undefined } : prev));
   };
 
@@ -156,17 +202,32 @@ const ManagePanelsTab = () => {
         <div className="mb-3">
           <label className="form-label fs-14">Panel Members <span className="text-danger">*</span></label>
           <div className="member-checklist">
-            {members.map((m) => (
-              <div key={m.id} className="form-check">
-                <input
-                  type="checkbox"
-                  className="form-check-input"
-                  checked={selectedMembers.includes(m.id)}
-                  onChange={() => toggleMember(m.id)}
-                />
-                <label className="form-check-label fs-14">{m.name} <small className="text-muted">({m.role})</small></label>
-              </div>
-            ))}
+            {members.map((m) => {
+              const otherLoc =
+                selectedLocationId && m.locationId && m.locationId !== selectedLocationId;
+              return (
+                <div key={m.id} className="form-check">
+                  <input
+                    type="checkbox"
+                    className="form-check-input"
+                    checked={selectedMembers.includes(m.id)}
+                    disabled={otherLoc && !selectedMembers.includes(m.id)}
+                    onChange={() => toggleMember(m.id)}
+                  />
+                  <label className="form-check-label fs-14">
+                    {m.name}{" "}
+                    <small className="text-muted">
+                      ({m.role}{m.locationName ? ` @ ${m.locationName}` : ""})
+                    </small>
+                  </label>
+                </div>
+              );
+            })}
+          </div>
+          <div className="text-muted fs-13 mt-1">
+            {corporateAccess
+              ? "Members must share one location (and only Recruiters or only Committee Members)."
+              : `Showing members from your location (${currentUser?.locationName || "plant"}).`}
           </div>
           <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.members || ""}</div>
         </div>
@@ -206,7 +267,7 @@ const ManagePanelsTab = () => {
               {panels.map((p, idx) => (
                 <tr key={p.id}>
                   <td>{page * size + idx + 1}</td>
-                  <td>{p.name}</td>
+                  <td>{p.name}{p.locationName ? <div className="text-muted small">{p.locationName}</div> : null}</td>
                   <td>{(p.memberNames || []).join(", ")}</td>
                   <td>
                     {p.hasSchedules ? (

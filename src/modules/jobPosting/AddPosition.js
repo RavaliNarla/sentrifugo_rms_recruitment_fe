@@ -68,7 +68,9 @@ const AddPosition = () => {
   const fieldRefs = useRef({});
 
   const departmentLocked = Boolean(requisition?.departmentId);
-  const locationLocked = Boolean(requisition?.locationId) || plantLocationLocked;
+  // Corporate may mix position plants even when the requisition header has a location.
+  const locationLocked =
+    plantLocationLocked || (Boolean(requisition?.locationId) && !currentUser?.corporateAccess);
 
   const deptLinkedToLocation = (dept, loc) => {
     if (!dept || !loc) return true;
@@ -392,13 +394,16 @@ const AddPosition = () => {
           <option value="">Select</option>
           {filteredLocations.map((l) => <option key={l.id} value={l.id}>{l.name}{l.code ? ` (${l.code})` : ""}</option>)}
         </select>
-        {Boolean(requisition?.locationId) && (
+        {locationLocked && Boolean(requisition?.locationId) && !plantLocationLocked && (
           <small className="text-muted">Fixed by this requisition.</small>
         )}
-        {plantLocationLocked && !requisition?.locationId && (
+        {plantLocationLocked && (
           <small className="text-muted">Fixed to your work location ({currentUser.locationName || "plant"}).</small>
         )}
-        {!locationLocked && form.departmentId && (
+        {!locationLocked && currentUser?.corporateAccess && (
+          <small className="text-muted">Corporate can choose any plant for this position.</small>
+        )}
+        {!locationLocked && form.departmentId && !currentUser?.corporateAccess && (
           <small className="text-muted">Locations filtered by this department&apos;s HRMS business units.</small>
         )}
         <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.locationId || ""}</div>

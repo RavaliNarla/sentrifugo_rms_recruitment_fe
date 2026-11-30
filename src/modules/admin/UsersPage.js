@@ -17,15 +17,21 @@ const EMPTY_FORM = {
   email: "",
   password: "",
   approverAccess: "NONE",
-  approverLocationId: "",
 };
 
 const formatRoleLabel = (user) => {
   const role = user?.role || "";
-  const loc = user?.approverLocationName ? ` @ ${user.approverLocationName}` : "";
-  if (user?.approverAccess === "L1") return `${role} + L1 Approver${loc}`;
-  if (user?.approverAccess === "L2") return `${role} + L2 Approver${loc}`;
-  return role;
+  // Approvers: slot location. Everyone else: work location.
+  if (user?.approverAccess === "L1") {
+    const loc = user?.approverLocationName ? ` @ ${user.approverLocationName}` : "";
+    return `${role} + L1 Approver${loc}`;
+  }
+  if (user?.approverAccess === "L2") {
+    const loc = user?.approverLocationName ? ` @ ${user.approverLocationName}` : "";
+    return `${role} + L2 Approver${loc}`;
+  }
+  const workLoc = user?.locationName ? ` @ ${user.locationName}` : "";
+  return `${role}${workLoc}`;
 };
 
 const UsersPage = () => {
@@ -59,7 +65,6 @@ const UsersPage = () => {
     candidates: [],
     loadingCandidates: false,
   });
-  const [locations, setLocations] = useState([]);
 
   const setField = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -133,16 +138,6 @@ const UsersPage = () => {
     loadUsers(searchText, page, size);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, size]);
-
-  useEffect(() => {
-    masterApiService
-      .getLocations("")
-      .then((res) => {
-        const data = res.data?.data;
-        setLocations(Array.isArray(data) ? data : data?.content || []);
-      })
-      .catch(() => setLocations([]));
-  }, []);
 
   const prevSearchTextRef = useRef(searchText);
   useEffect(() => {
@@ -221,7 +216,6 @@ const UsersPage = () => {
       email: user.email,
       password: "",
       approverAccess: user.approverAccess || "NONE",
-      approverLocationId: user.approverLocationId || "",
     });
     setErrors({});
     setShowModal(true);
@@ -241,8 +235,13 @@ const UsersPage = () => {
       if (!form.name.trim()) next.name = "Full Name is required";
       if (!form.role) next.role = "Role is required";
     }
-    if ((form.approverAccess === "L1" || form.approverAccess === "L2") && !form.approverLocationId) {
-      next.approverLocationId = "Select a location for this Approver slot";
+    if (form.approverAccess === "L1" || form.approverAccess === "L2") {
+      const plant = editing
+        ? editing.locationName || editing.locationId
+        : selectedEmployee?.locationName || selectedEmployee?.locationHrmsId;
+      if (!plant) {
+        next.approverAccess = "Selected employee has no work location; cannot assign Approver access";
+      }
     }
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -259,10 +258,6 @@ const UsersPage = () => {
           role: form.role,
           email: form.email,
           approverAccess: form.approverAccess || "NONE",
-          approverLocationId:
-            form.approverAccess === "L1" || form.approverAccess === "L2"
-              ? form.approverLocationId || null
-              : null,
         };
         if (replacementUserId) payload.replacementUserId = replacementUserId;
         await masterApiService.updateUser(editing.id, payload);
@@ -276,10 +271,6 @@ const UsersPage = () => {
           locationHrmsId: selectedEmployee.locationHrmsId || undefined,
           locationName: selectedEmployee.locationName || undefined,
           approverAccess: form.approverAccess || "NONE",
-          approverLocationId:
-            form.approverAccess === "L1" || form.approverAccess === "L2"
-              ? form.approverLocationId || null
-              : null,
         });
         const created = res.data?.data;
         toast.success(
@@ -356,25 +347,21 @@ const UsersPage = () => {
     if (action) await action(replaceState.selectedId);
   };
 
+  const workPlantLabel = editing
+    ? editing.locationName
+    : selectedEmployee?.locationName;
+
   const renderApproverSelect = (disabled = false) => (
     <div className="mb-1 mt-2">
       <label className="form-label">Approver access</label>
       <select
-        className="form-select"
+        className={`form-select ${errors.approverAccess ? "is-invalid" : ""}`}
         value={form.approverAccess || "NONE"}
         disabled={disabled}
         onChange={(e) => {
           const next = e.target.value;
-          setForm((prev) => ({
-            ...prev,
-            approverAccess: next,
-            approverLocationId: next === "NONE" ? "" : prev.approverLocationId,
-          }));
-          setErrors((prev) => ({
-            ...prev,
-            approverAccess: undefined,
-            approverLocationId: next === "NONE" ? undefined : prev.approverLocationId,
-          }));
+          setForm((prev) => ({ ...prev, approverAccess: next }));
+          setErrors((prev) => ({ ...prev, approverAccess: undefined }));
         }}
       >
         {APPROVER_OPTIONS.map((opt) => (
@@ -383,29 +370,16 @@ const UsersPage = () => {
           </option>
         ))}
       </select>
-      {(form.approverAccess === "L1" || form.approverAccess === "L2") && (
-        <div className="mt-2">
-          <label className="form-label">Approver location <span className="text-danger">*</span></label>
-          <select
-            className={`form-select ${errors.approverLocationId ? "is-invalid" : ""}`}
-            value={form.approverLocationId || ""}
-            disabled={disabled}
-            onChange={(e) => setField("approverLocationId", e.target.value)}
-          >
-            <option value="">Select location / business unit</option>
-            {locations.map((loc) => (
-              <option key={loc.id} value={loc.id}>
-                {loc.name}{loc.code ? ` (${loc.code})` : ""}
-              </option>
-            ))}
-          </select>
-          {errors.approverLocationId && (
-            <div className="invalid-feedback d-block">{errors.approverLocationId}</div>
-          )}
+      {errors.approverAccess && (
+        <div className="invalid-feedback d-block">{errors.approverAccess}</div>
+      )}
+      {(form.approverAccess === "L1" || form.approverAccess === "L2") && workPlantLabel && (
+        <div className="text-muted fs-13 mt-1">
+          Will be {form.approverAccess} Approver for <strong>{workPlantLabel}</strong> (their work location).
         </div>
       )}
       <div className="text-muted fs-13 mt-1">
-        One L1 and one L2 Approver per location. Corporate L1 also acts as L3 for plant requisitions.
+        One L1 and one L2 Approver per location (taken from the employee&apos;s plant). Corporate L1 also acts as L3 for plant requisitions.
       </div>
     </div>
   );
