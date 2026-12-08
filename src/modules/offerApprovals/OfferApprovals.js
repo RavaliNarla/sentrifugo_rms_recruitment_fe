@@ -28,13 +28,13 @@ const formatApprovalDateTime = formatIstDateTime;
 
 const OFFER_STATUS_LABELS = {
   SENT: "OFFER LETTER SENT",
-  L3_PENDING: "L3 (Corporate L1) PENDING",
-  L3_REJECTED: "L3 (Corporate L1) REJECTED",
+  L3_PENDING: "L3 PENDING",
+  L3_REJECTED: "L3 REJECTED",
 };
 
 const getOfferStatusLabel = (status, corporateViewer) => {
-  if (status === "L3_PENDING") return corporateViewer ? "L3 (Corporate L1) PENDING" : "L3 PENDING";
-  if (status === "L3_REJECTED") return corporateViewer ? "L3 (Corporate L1) REJECTED" : "L3 REJECTED";
+  if (status === "L3_PENDING") return "L3 PENDING";
+  if (status === "L3_REJECTED") return "L3 REJECTED";
   return OFFER_STATUS_LABELS[status] || (status ? String(status).replace(/_/g, " ") : "-");
 };
 
@@ -108,7 +108,7 @@ const OfferApprovals = () => {
     return status === "L1_PENDING";
   };
   const statusOptions = isL2 ? L2_STATUS_OPTIONS : L1_STATUS_OPTIONS;
-  const levelLabel = hasL3 && !isL2 ? "L1 / L3 (Corporate L1)" : `${level} Approver`;
+  const levelLabel = hasL3 && !isL2 ? "L3 Approver" : `${level} Approver`;
 
   // Guards against overlapping fetches (e.g. React StrictMode's dev-only double-invoke on mount).
   const loadInFlightRef = useRef(false);
@@ -173,11 +173,15 @@ const OfferApprovals = () => {
 
   const actOnSelected = async (approve) => {
     if (selected.length === 0) return;
+    if (!comments.trim()) {
+      toast.error("Comments are required");
+      return;
+    }
     if (actingRef.current) return;
     actingRef.current = true;
     setActing(true);
     try {
-      await recruiterApiService.approveOrRejectOffers({ candidateIds: selected, approve, comments });
+      await recruiterApiService.approveOrRejectOffers({ candidateIds: selected, approve, comments: comments.trim() });
       toast.success(approve ? "Offer(s) approved successfully" : "Offer(s) rejected successfully");
       setSelected([]);
       setComments("");
@@ -203,13 +207,14 @@ const OfferApprovals = () => {
           <div className="d-flex gap-2 align-items-center">
             <input
               className="form-control"
-              placeholder="Comments (optional)"
+              placeholder="Comments"
               style={{ width: 260 }}
               value={comments}
               onChange={(e) => setComments(e.target.value)}
+              required
             />
-            <button className="btn btn-outline-danger" disabled={acting} onClick={() => actOnSelected(false)}>Reject</button>
-            <button className="btn btn-outline-success" disabled={acting} onClick={() => actOnSelected(true)}>Approve</button>
+            <button className="btn btn-outline-danger" disabled={acting || !comments.trim()} onClick={() => actOnSelected(false)}>Reject</button>
+            <button className="btn btn-outline-success" disabled={acting || !comments.trim()} onClick={() => actOnSelected(true)}>Approve</button>
           </div>
         )}
       </div>

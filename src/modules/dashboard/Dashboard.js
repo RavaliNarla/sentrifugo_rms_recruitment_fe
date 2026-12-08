@@ -9,21 +9,31 @@ const QUICK_ACCESS = [
   { to: "/job-postings", privilege: "JobPostings", icon: "bi-briefcase-fill", label: "Job Postings", desc: "Requisitions & positions" },
   { to: "/candidate-workflow", anyPrivilege: ["CandidatePool", "InterviewPool", "CompensationPool", "OfferPool"], icon: "bi-people-fill", label: "Candidate Management", desc: "Screening to offer" },
   { to: "/committee-management", privilege: "CommitteeManagement", icon: "bi-diagram-3-fill", label: "Panel Management", desc: "Panels & schedules" },
-  { to: "/approvals", anyPrivilege: ["L1Approval", "L2Approval", "L3Approval"], icon: "bi-check2-square", label: "Requisition Approvals", desc: "Requisition sign-off" },
-  { to: "/offer-approvals", anyPrivilege: ["L1Approval", "L2Approval", "L3Approval"], icon: "bi-envelope-check", label: "Offer Approvals", desc: "Offer letter sign-off" },
+  { to: "/approvals", privilege: "RequisitionApprovals", icon: "bi-check2-square", label: "Requisition Approvals", desc: "Requisition sign-off" },
+  { to: "/offer-approvals", privilege: "OfferApprovals", icon: "bi-envelope-check", label: "Offer Approvals", desc: "Offer letter sign-off" },
   { to: "/interviewer", privilege: "Interview", icon: "bi-person-video3", label: "My Interviews", desc: "Score candidates" },
   { to: "/admin/users", privilege: "Admin", icon: "bi-people", label: "Users", desc: "Manage users" },
+  { to: "/admin/departments", privilege: "MasterData", icon: "bi-building", label: "Master data", desc: "Departments & more" },
 ];
 
-/** SCL_38: tip under Quick access, matched to what that login can actually do.
- * Approvers (L1/L2) are checked before JobPostings so Admin+Approver users don't get the recruiter strip. */
+/** SCL_38: tip under Quick access, matched to what that login can actually do. */
 const roleTip = (privileges = {}) => {
-  const isApprover = !!(privileges.L1Approval || privileges.L2Approval || privileges.L3Approval);
-  if (isApprover && privileges.Admin) {
-    return "Use the navigation on the left to approve requisitions and offer letters, and to manage users and master data.";
+  const canApprove = !!(privileges.RequisitionApprovals || privileges.OfferApprovals);
+  if (canApprove && (privileges.Admin || privileges.MasterData)) {
+    const adminBits = [
+      privileges.Admin ? "users" : null,
+      privileges.MasterData ? "master data" : null,
+    ].filter(Boolean).join(" and ");
+    return `Use the navigation on the left to approve pending items and to manage ${adminBits}.`;
   }
-  if (isApprover) {
-    return "Use the navigation on the left to review and approve pending requisitions and offer letters.";
+  if (canApprove) {
+    if (privileges.RequisitionApprovals && privileges.OfferApprovals) {
+      return "Use the navigation on the left to review and approve pending requisitions and offer letters.";
+    }
+    if (privileges.RequisitionApprovals) {
+      return "Use the navigation on the left to review and approve pending requisitions.";
+    }
+    return "Use the navigation on the left to review and approve pending offer letters.";
   }
   if (privileges.JobPostings || privileges.CandidatePool || privileges.OfferPool) {
     return "Use the navigation on the left to manage job postings, candidates, interviews, and offers.";
@@ -31,11 +41,17 @@ const roleTip = (privileges = {}) => {
   if (privileges.Interview) {
     return "Use the navigation on the left to view your scheduled interviews and submit candidate scores.";
   }
+  if (privileges.Admin && privileges.MasterData) {
+    return "Use the navigation on the left to manage users and master data such as departments, locations, and certifications.";
+  }
   if (privileges.Admin) {
-    return "Use the navigation on the left to manage users and master data such as departments, locations, position titles, and specializations.";
+    return "Use the navigation on the left to manage RMS users and their privileges.";
+  }
+  if (privileges.MasterData) {
+    return "Use the navigation on the left to manage master data such as departments, locations, position titles, and certifications.";
   }
   if (privileges.CommitteeManagement) {
-    return "Use the navigation on the left to manage interview committees and panel assignments.";
+    return "Use the navigation on the left to manage interview panels and schedules.";
   }
   return "Use the navigation on the left to explore the sections available for your account.";
 };

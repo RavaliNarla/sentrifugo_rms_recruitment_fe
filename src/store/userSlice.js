@@ -11,6 +11,8 @@ const initialState = {
   locationName: null,
   corporateAccess: false,
   privileges: {},
+  /** Profile menu: { Admin: ["Manage users", ...], Recruitment: [...], ... } */
+  accessDetails: {},
   isAuthenticated: false,
 };
 
@@ -20,7 +22,7 @@ const userSlice = createSlice({
   reducers: {
     setUser: (state, action) => {
       const {
-        id, name, email, role, employeeId, privileges,
+        id, name, email, role, employeeId, privileges, accessDetails,
         locationId, locationHrmsId, locationName, corporateAccess,
       } = action.payload;
       state.id = id;
@@ -33,6 +35,7 @@ const userSlice = createSlice({
       state.locationName = locationName || null;
       state.corporateAccess = Boolean(corporateAccess);
       state.privileges = privileges || {};
+      state.accessDetails = accessDetails || {};
       state.isAuthenticated = true;
     },
     clearUser: () => initialState,

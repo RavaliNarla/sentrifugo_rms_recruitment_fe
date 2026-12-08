@@ -34,7 +34,7 @@ const Layout = ({ children }) => {
     const arm = () => {
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
-        logoutToUnauthorized(dispatch, navigate);
+        logoutToUnauthorized(dispatch, navigate, "idle");
       }, IDLE_LOGOUT_MS);
     };
 

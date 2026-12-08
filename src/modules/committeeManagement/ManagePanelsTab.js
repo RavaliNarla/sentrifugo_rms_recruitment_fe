@@ -22,10 +22,15 @@ const ManagePanelsTab = () => {
   const [errors, setErrors] = useState({});
   const [confirmState, setConfirmState] = useState({ show: false, message: "", onConfirm: null });
 
-  const selectedLocationId = useMemo(() => {
-    if (!selectedMembers.length) return null;
-    const first = members.find((m) => m.id === selectedMembers[0]);
-    return first?.locationId || null;
+  /** Plant location already on the panel (if any) — used to disable other plants. */
+  const selectedPlantLocationId = useMemo(() => {
+    for (const id of selectedMembers) {
+      const m = members.find((x) => x.id === id);
+      if (!m) continue;
+      const corp = m.corporateAccess || String(m.locationName || "").toUpperCase().includes("CORPORATE");
+      if (!corp && m.locationId) return m.locationId;
+    }
+    return null;
   }, [selectedMembers, members]);
 
   const askConfirm = (message, action) => setConfirmState({ show: true, message, onConfirm: action });
@@ -84,21 +89,16 @@ const ManagePanelsTab = () => {
     if (!name.trim()) next.name = "Panel Name is required";
     if (selectedMembers.length === 0) next.members = "Select at least one panel member";
     else {
-      const locs = new Set(
-        selectedMembers
-          .map((id) => members.find((m) => m.id === id)?.locationId)
+      // a = all Corporate; b = Corporate + exactly one plant; c = exactly one plant
+      const selected = selectedMembers.map((id) => members.find((m) => m.id === id)).filter(Boolean);
+      const plantLocs = new Set(
+        selected
+          .filter((m) => !m.corporateAccess && !String(m.locationName || "").toUpperCase().includes("CORPORATE"))
+          .map((m) => m.locationId)
           .filter(Boolean)
       );
-      if (locs.size > 1) {
-        next.members = "A panel must contain members from only one location";
-      }
-      const roles = new Set(
-        selectedMembers
-          .map((id) => (members.find((m) => m.id === id)?.role || "").toLowerCase())
-          .filter(Boolean)
-      );
-      if (roles.size > 1) {
-        next.members = "A panel must contain only Recruiters or only Committee Members";
+      if (plantLocs.size > 1) {
+        next.members = "Panel can include Corporate interviewers plus members from at most one plant (or one plant only).";
       }
     }
     setErrors(next);
@@ -164,23 +164,23 @@ const ManagePanelsTab = () => {
     setSelectedMembers((prev) => {
       if (prev.includes(id)) return prev.filter((x) => x !== id);
       if (prev.length === 0) return [id];
-      const anchor = members.find((m) => m.id === prev[0]);
-      if (anchor?.locationId && member?.locationId && anchor.locationId !== member.locationId) {
-        setErrors((e) => ({ ...e, members: "A panel must contain members from only one location" }));
-        return prev;
-      }
-      const anchorRole = (anchor?.role || "").toLowerCase();
-      const nextRole = (member?.role || "").toLowerCase();
-      if (anchorRole && nextRole && anchorRole !== nextRole) {
+      const nextIds = [...prev, id];
+      const selected = nextIds.map((mid) => members.find((m) => m.id === mid)).filter(Boolean);
+      const plantLocs = new Set(
+        selected
+          .filter((m) => !m.corporateAccess && !String(m.locationName || "").toUpperCase().includes("CORPORATE"))
+          .map((m) => m.locationId)
+          .filter(Boolean)
+      );
+      if (plantLocs.size > 1) {
         setErrors((e) => ({
           ...e,
-          members: "A panel must contain only Recruiters or only Committee Members",
+          members: "Panel can include Corporate interviewers plus members from at most one plant (or one plant only).",
         }));
         return prev;
       }
-      return [...prev, id];
+      return nextIds;
     });
-    setErrors((prev) => (prev.members ? { ...prev, members: undefined } : prev));
   };
 
   return (
@@ -203,21 +203,25 @@ const ManagePanelsTab = () => {
           <label className="form-label fs-14">Panel Members <span className="text-danger">*</span></label>
           <div className="member-checklist">
             {members.map((m) => {
-              const otherLoc =
-                selectedLocationId && m.locationId && m.locationId !== selectedLocationId;
+              const corp = m.corporateAccess || String(m.locationName || "").toUpperCase().includes("CORPORATE");
+              const otherPlant =
+                !corp &&
+                selectedPlantLocationId &&
+                m.locationId &&
+                m.locationId !== selectedPlantLocationId;
               return (
                 <div key={m.id} className="form-check">
                   <input
                     type="checkbox"
                     className="form-check-input"
                     checked={selectedMembers.includes(m.id)}
-                    disabled={otherLoc && !selectedMembers.includes(m.id)}
+                    disabled={otherPlant && !selectedMembers.includes(m.id)}
                     onChange={() => toggleMember(m.id)}
                   />
                   <label className="form-check-label fs-14">
                     {m.name}{" "}
                     <small className="text-muted">
-                      ({m.role}{m.locationName ? ` @ ${m.locationName}` : ""})
+                      ({m.locationName || m.role || "Interviewer"})
                     </small>
                   </label>
                 </div>
@@ -226,8 +230,8 @@ const ManagePanelsTab = () => {
           </div>
           <div className="text-muted fs-13 mt-1">
             {corporateAccess
-              ? "Members must share one location (and only Recruiters or only Committee Members)."
-              : `Showing members from your location (${currentUser?.locationName || "plant"}).`}
+              ? "Allowed: all Corporate; Corporate + one plant; or one plant only. Interviewers only."
+              : `Showing interviewers from your location (${currentUser?.locationName || "plant"}).`}
           </div>
           <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.members || ""}</div>
         </div>

@@ -226,7 +226,12 @@ const CandidatePoolTab = ({ requisitionId, positionId, isActive, onScheduleInter
     }
   };
 
-  // SCL_42: Edit/Delete are only available for newly-added candidates.
+  // UAT_51: edit until an interview invite is sent (INVITE_SENT+). Delete stays pre-shortlist only.
+  const canEditCandidate = (status) =>
+    ["RESUME_PENDING", "ADDED", "SHORTLISTED", "REJECTED", "ON_HOLD"].includes(status);
+  const canDeleteCandidate = (status) =>
+    status === "RESUME_PENDING" || status === "ADDED";
+
   const handleDelete = (c) => {
     askConfirm(`Are you sure you want to delete the candidate "${c.name}"?`, async () => {
       closeConfirm();
@@ -323,15 +328,15 @@ const CandidatePoolTab = ({ requisitionId, positionId, isActive, onScheduleInter
                       <i className="bi bi-file-earmark-text" />
                     </button>
                   )}
-                  {(c.status === "RESUME_PENDING" || c.status === "ADDED") && (
-                    <>
-                      <button className="icon-btn-circle me-2" title="Edit Candidate" onClick={() => { setEditingCandidate(c); setShowAddModal(true); }}>
-                        <i className="bi bi-pencil" />
-                      </button>
-                      <button className="icon-btn-circle danger" title="Delete Candidate" onClick={() => handleDelete(c)}>
-                        <i className="bi bi-trash" />
-                      </button>
-                    </>
+                  {canEditCandidate(c.status) && (
+                    <button className="icon-btn-circle me-2" title="Edit Candidate" onClick={() => { setEditingCandidate(c); setShowAddModal(true); }}>
+                      <i className="bi bi-pencil" />
+                    </button>
+                  )}
+                  {canDeleteCandidate(c.status) && (
+                    <button className="icon-btn-circle danger" title="Delete Candidate" onClick={() => handleDelete(c)}>
+                      <i className="bi bi-trash" />
+                    </button>
                   )}
                 </td>
               </tr>

@@ -5,6 +5,7 @@ import authApiService from "../core/authApiService";
 import { logoutToUnauthorized } from "../core/sessionLogout";
 import { getPageMeta } from "./pageMeta";
 import { formatIstNotifTime } from "../shared/dateFormat";
+import { formatPrivilegeSummary } from "../shared/formatPrivilegeSummary";
 
 const getInitials = (name = "") => {
   const parts = name.trim().split(" ").filter(Boolean);
@@ -14,8 +15,29 @@ const getInitials = (name = "") => {
     : (parts[0][0] + parts[1][0]).toUpperCase();
 };
 
-const formatRole = (role = "") =>
-  role.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+/** Readable Access block for the profile menu (section → privilege lines). */
+const AccessDetails = ({ accessDetails, fallbackRole }) => {
+  const entries = accessDetails && typeof accessDetails === "object"
+    ? Object.entries(accessDetails).filter(([, lines]) => Array.isArray(lines) && lines.length > 0)
+    : [];
+  if (entries.length === 0) {
+    return <span className="topbar-profile-value">{formatPrivilegeSummary(fallbackRole) || "—"}</span>;
+  }
+  return (
+    <div className="topbar-access-details">
+      {entries.map(([section, lines]) => (
+        <div key={section} className="topbar-access-section">
+          <div className="topbar-access-section-title">{section}</div>
+          <ul className="topbar-access-list">
+            {lines.map((line) => (
+              <li key={`${section}-${line}`}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+};
 
 /**
  * Horizontal bar to the right of the sidebar: page title/subtitle on the left,
@@ -154,7 +176,7 @@ const Topbar = () => {
             <span className="avatar">{getInitials(user.name)}</span>
             <span className="info">
               <span className="d-block name">{user.name}</span>
-              <span className="d-block role">{formatRole(user.role)}</span>
+              <span className="d-block role">{formatPrivilegeSummary(user.role)}</span>
             </span>
             <i className={`bi bi-chevron-${showUserMenu ? "up" : "down"} chevron`} />
           </button>
@@ -181,6 +203,10 @@ const Topbar = () => {
               <div className="topbar-profile-row">
                 <span className="topbar-profile-label">Email</span>
                 <span className="topbar-profile-value">{user.email || "—"}</span>
+              </div>
+              <div className="topbar-profile-row">
+                <span className="topbar-profile-label">Access</span>
+                <AccessDetails accessDetails={user.accessDetails} fallbackRole={user.role} />
               </div>
             </div>
           )}

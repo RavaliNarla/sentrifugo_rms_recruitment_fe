@@ -25,11 +25,11 @@ const L1_STATUS_OPTIONS = ["L1_PENDING", "L2_PENDING", "L3_PENDING", "APPROVED",
 const L2_STATUS_OPTIONS = ["L2_PENDING", "L3_PENDING", "APPROVED", "L2_REJECTED", "L3_REJECTED"];
 const L3_STATUS_OPTIONS = ["L3_PENDING", "APPROVED", "L3_REJECTED"];
 
-/** Plant logins: L3 PENDING. Corporate: L3 (Corporate L1) PENDING. */
+/** Requisition approval status labels. */
 const formatReqStatus = (status, corporateViewer) => {
   if (!status) return "-";
-  if (status === "L3_PENDING") return corporateViewer ? "L3 (Corporate L1) PENDING" : "L3 PENDING";
-  if (status === "L3_REJECTED") return corporateViewer ? "L3 (Corporate L1) REJECTED" : "L3 REJECTED";
+  if (status === "L3_PENDING") return "L3 PENDING";
+  if (status === "L3_REJECTED") return "L3 REJECTED";
   if (status === "FULFILLED") return "Fulfilled";
   return status.replace(/_/g, " ");
 };
@@ -160,11 +160,15 @@ const Approvals = () => {
 
   const actOnSelected = async (approve) => {
     if (selected.length === 0) return;
+    if (!comments.trim()) {
+      toast.error("Comments are required");
+      return;
+    }
     if (actingRef.current) return;
     actingRef.current = true;
     setActing(true);
     try {
-      await recruiterApiService.approveOrReject({ requisitionIds: selected, approve, comments });
+      await recruiterApiService.approveOrReject({ requisitionIds: selected, approve, comments: comments.trim() });
       toast.success(approve ? "Requisition(s) approved successfully" : "Requisition(s) rejected successfully");
       setSelected([]);
       setComments("");
@@ -180,7 +184,7 @@ const Approvals = () => {
 
   const pendingStatus = isL3 ? "L3_PENDING" : isL2 ? "L2_PENDING" : "L1_PENDING";
   const statusOptions = isL3 ? L3_STATUS_OPTIONS : isL2 ? L2_STATUS_OPTIONS : L1_STATUS_OPTIONS;
-  const levelLabel = isL3 ? "L3 (Corporate L1)" : `${level} Approver`;
+  const levelLabel = isL3 ? "L3 Approver" : `${level} Approver`;
 
   return (
     <div className="job-postings-page">
@@ -194,13 +198,14 @@ const Approvals = () => {
           <div className="d-flex gap-2 align-items-center">
             <input
               className="form-control"
-              placeholder="Comments (optional)"
+              placeholder="Comments"
               style={{ width: 260 }}
               value={comments}
               onChange={(e) => setComments(e.target.value)}
+              required
             />
-            <button className="btn btn-outline-danger" disabled={acting} onClick={() => actOnSelected(false)}>Reject</button>
-            <button className="btn btn-outline-success" disabled={acting} onClick={() => actOnSelected(true)}>Approve</button>
+            <button className="btn btn-outline-danger" disabled={acting || !comments.trim()} onClick={() => actOnSelected(false)}>Reject</button>
+            <button className="btn btn-outline-success" disabled={acting || !comments.trim()} onClick={() => actOnSelected(true)}>Approve</button>
           </div>
         )}
       </div>
@@ -219,7 +224,7 @@ const Approvals = () => {
             className={`btn btn-sm ${level === "L3" ? "btn-primary" : "btn-outline-primary"}`}
             onClick={() => setLevel("L3")}
           >
-            L3 (Plant → Corporate L1)
+            L3 (Plant lane)
           </button>
         </div>
       )}

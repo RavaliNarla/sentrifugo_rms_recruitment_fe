@@ -8,6 +8,7 @@ import DateInput from "../../shared/DateInput";
 import ConfirmModal from "../../shared/ConfirmModal";
 import PdfViewerModal from "../../shared/PdfViewerModal";
 import { useFilePreview } from "../../shared/useFilePreview";
+import { deptLinkedToLocation } from "../../shared/deptLocationLink";
 
 const EMPTY_FORM = {
   departmentId: "",
@@ -71,13 +72,6 @@ const AddPosition = () => {
   // Corporate may mix position plants even when the requisition header has a location.
   const locationLocked =
     plantLocationLocked || (Boolean(requisition?.locationId) && !currentUser?.corporateAccess);
-
-  const deptLinkedToLocation = (dept, loc) => {
-    if (!dept || !loc) return true;
-    const buIds = dept.businessUnitHrmsIds || [];
-    if (!buIds.length || !loc.hrmsId) return true;
-    return buIds.includes(loc.hrmsId);
-  };
 
   const filteredDepartments = form.locationId
     ? departments.filter((d) => {

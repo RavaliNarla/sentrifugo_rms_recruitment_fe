@@ -55,7 +55,7 @@ function App() {
           element={
             <PrivateRoute>
               {/* Also reachable read-only from Requisition Approvals, so L1/L2 approvers without JobPostings need access too. */}
-              <PrivilegeRoute privilegesRequired={["JobPostings", "L1Approval", "L2Approval", "L3Approval"]}>{withLayout(<CreateRequisition />)}</PrivilegeRoute>
+              <PrivilegeRoute privilegesRequired={["JobPostings", "RequisitionApprovals", "L1Approval", "L2Approval", "L3Approval"]}>{withLayout(<CreateRequisition />)}</PrivilegeRoute>
             </PrivateRoute>
           }
         />
@@ -64,7 +64,7 @@ function App() {
           element={
             <PrivateRoute>
               {/* Also reachable read-only from Requisition Approvals, so L1/L2 approvers without JobPostings need access too. */}
-              <PrivilegeRoute privilegesRequired={["JobPostings", "L1Approval", "L2Approval", "L3Approval"]}>{withLayout(<AddPosition />)}</PrivilegeRoute>
+              <PrivilegeRoute privilegesRequired={["JobPostings", "RequisitionApprovals", "L1Approval", "L2Approval", "L3Approval"]}>{withLayout(<AddPosition />)}</PrivilegeRoute>
             </PrivateRoute>
           }
         />
@@ -73,7 +73,7 @@ function App() {
           path="/approvals"
           element={
             <PrivateRoute>
-              <PrivilegeRoute privilegesRequired={["L1Approval", "L2Approval", "L3Approval"]}>{withLayout(<Approvals />)}</PrivilegeRoute>
+              <PrivilegeRoute privilege="RequisitionApprovals">{withLayout(<Approvals />)}</PrivilegeRoute>
             </PrivateRoute>
           }
         />
@@ -82,7 +82,7 @@ function App() {
           path="/offer-approvals"
           element={
             <PrivateRoute>
-              <PrivilegeRoute privilegesRequired={["L1Approval", "L2Approval", "L3Approval"]}>{withLayout(<OfferApprovals />)}</PrivilegeRoute>
+              <PrivilegeRoute privilege="OfferApprovals">{withLayout(<OfferApprovals />)}</PrivilegeRoute>
             </PrivateRoute>
           }
         />
@@ -134,27 +134,27 @@ function App() {
         />
         <Route
           path="/admin/departments"
-          element={<PrivateRoute><PrivilegeRoute privilege="Admin">{withLayout(<DepartmentsPage />)}</PrivilegeRoute></PrivateRoute>}
+          element={<PrivateRoute><PrivilegeRoute privilege="MasterData">{withLayout(<DepartmentsPage />)}</PrivilegeRoute></PrivateRoute>}
         />
         <Route
           path="/admin/locations"
-          element={<PrivateRoute><PrivilegeRoute privilege="Admin">{withLayout(<LocationsPage />)}</PrivilegeRoute></PrivateRoute>}
+          element={<PrivateRoute><PrivilegeRoute privilege="MasterData">{withLayout(<LocationsPage />)}</PrivilegeRoute></PrivateRoute>}
         />
         <Route
           path="/admin/position-titles"
-          element={<PrivateRoute><PrivilegeRoute privilege="Admin">{withLayout(<PositionTitlesPage />)}</PrivilegeRoute></PrivateRoute>}
+          element={<PrivateRoute><PrivilegeRoute privilege="MasterData">{withLayout(<PositionTitlesPage />)}</PrivilegeRoute></PrivateRoute>}
         />
         <Route
           path="/admin/education-qualifications"
-          element={<PrivateRoute><PrivilegeRoute privilege="Admin">{withLayout(<EducationQualificationsPage />)}</PrivilegeRoute></PrivateRoute>}
+          element={<PrivateRoute><PrivilegeRoute privilege="MasterData">{withLayout(<EducationQualificationsPage />)}</PrivilegeRoute></PrivateRoute>}
         />
         <Route
           path="/admin/specializations"
-          element={<PrivateRoute><PrivilegeRoute privilege="Admin">{withLayout(<SpecializationsPage />)}</PrivilegeRoute></PrivateRoute>}
+          element={<PrivateRoute><PrivilegeRoute privilege="MasterData">{withLayout(<SpecializationsPage />)}</PrivilegeRoute></PrivateRoute>}
         />
         <Route
           path="/admin/certifications"
-          element={<PrivateRoute><PrivilegeRoute privilege="Admin">{withLayout(<CertificationsPage />)}</PrivilegeRoute></PrivateRoute>}
+          element={<PrivateRoute><PrivilegeRoute privilege="MasterData">{withLayout(<CertificationsPage />)}</PrivilegeRoute></PrivateRoute>}
         />
 
         <Route path="/" element={<Navigate to="/dashboard" replace />} />

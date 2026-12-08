@@ -96,6 +96,8 @@ const recruiterApiService = {
   getInterviewPoolRounds: (positionId) => recruiterApi.get("/interview-pool/rounds", { params: { positionId } }),
   getMyInterviewRequisitions: () => recruiterApi.get("/interview-pool/my-requisitions"),
   getMyInterviewPositionIds: (requisitionId) => recruiterApi.get("/interview-pool/my-position-ids", { params: { requisitionId } }),
+  /** Interviewer Schedule position dropdown — panel interviews only (avoids empty ACTIVE∩plant filter). */
+  getMyInterviewPositions: (requisitionId) => recruiterApi.get("/interview-pool/my-positions", { params: { requisitionId } }),
   getMyInterviews: (positionId, interviewDate) =>
     recruiterApi.get("/interview-pool/my-interviews", { params: { positionId, interviewDate: interviewDate || undefined } }),
   submitScore: (payload) => recruiterApi.post("/interview-pool/score", payload),

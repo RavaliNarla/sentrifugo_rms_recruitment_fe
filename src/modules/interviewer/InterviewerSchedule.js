@@ -133,13 +133,11 @@ const InterviewerSchedule = () => {
 
   useEffect(() => {
     if (!requisitionId) { setPositions([]); setPositionId(""); return; }
-    Promise.all([
-      recruiterApiService.getActivePositionsByRequisition(requisitionId),
-      recruiterApiService.getMyInterviewPositionIds(requisitionId),
-    ])
-      .then(([positionsRes, myIdsRes]) => {
-        const myPositionIds = new Set(myIdsRes.data.data || []);
-        setPositions((positionsRes.data.data || []).filter((p) => myPositionIds.has(p.id)));
+    // UAT_52: load interviewer positions from panel interviews only — do not intersect with
+    // plant-scoped / ACTIVE-only recruiter position APIs (that could leave the dropdown empty).
+    recruiterApiService.getMyInterviewPositions(requisitionId)
+      .then((res) => {
+        setPositions(res.data.data || []);
         setPositionId("");
       })
       .catch(() => toast.error("Failed to load positions"));

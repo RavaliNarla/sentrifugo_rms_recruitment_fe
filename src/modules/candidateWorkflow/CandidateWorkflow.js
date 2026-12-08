@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
@@ -18,6 +18,10 @@ const TAB_ICONS = {
 
 const CandidateWorkflow = () => {
   const privileges = useSelector((state) => state.user.privileges) || {};
+  const corporateAccess = useSelector((state) => state.user.corporateAccess);
+  const userLocationId = useSelector((state) => state.user.locationId);
+  const userLocationName = useSelector((state) => state.user.locationName);
+  const isPlantUser = !corporateAccess;
 
   const tabs = [
     { key: "CANDIDATE_POOL", label: "Candidate Pool", privilege: "CandidatePool" },
@@ -36,7 +40,8 @@ const CandidateWorkflow = () => {
     tabs.some((t) => t.key === restore.activeTab) ? restore.activeTab : tabs[0]?.key
   );
   const [requisitions, setRequisitions] = useState([]);
-  const [positions, setPositions] = useState([]);
+  const [positionsByReqId, setPositionsByReqId] = useState({});
+  const [locationFilter, setLocationFilter] = useState(isPlantUser && userLocationId ? userLocationId : "");
   const [requisitionId, setRequisitionId] = useState(restore.requisitionId || "");
   const [positionId, setPositionId] = useState("");
   // Once a tab has been switched to, keep it mounted (just hidden) so revisiting it doesn't
@@ -48,32 +53,86 @@ const CandidateWorkflow = () => {
   }, [activeTab]);
 
   useEffect(() => {
+    if (isPlantUser && userLocationId) {
+      setLocationFilter(userLocationId);
+    }
+  }, [isPlantUser, userLocationId]);
+
+  useEffect(() => {
+    let cancelled = false;
     recruiterApiService.getApprovedRequisitions()
-      .then((res) => setRequisitions(res.data.data || []))
+      .then(async (res) => {
+        const reqs = res.data.data || [];
+        if (cancelled) return;
+        setRequisitions(reqs);
+        const entries = await Promise.all(reqs.map(async (r) => {
+          try {
+            const pr = await recruiterApiService.getActivePositionsByRequisition(r.id);
+            return [r.id, pr.data.data || []];
+          } catch {
+            return [r.id, []];
+          }
+        }));
+        if (cancelled) return;
+        setPositionsByReqId(Object.fromEntries(entries));
+      })
       .catch(() => toast.error("Failed to load requisitions"));
+    return () => { cancelled = true; };
   }, []);
+
+  const locationOptions = useMemo(() => {
+    const byId = new Map();
+    Object.values(positionsByReqId).forEach((list) => {
+      (list || []).forEach((p) => {
+        if (!p?.locationId) return;
+        if (!byId.has(p.locationId)) {
+          byId.set(p.locationId, p.locationName || p.locationId);
+        }
+      });
+    });
+    return [...byId.entries()]
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => String(a.label).localeCompare(String(b.label)));
+  }, [positionsByReqId]);
+
+  const filteredRequisitions = useMemo(() => {
+    if (!locationFilter) return requisitions;
+    return requisitions.filter((r) =>
+      (positionsByReqId[r.id] || []).some((p) => p.locationId === locationFilter)
+    );
+  }, [requisitions, positionsByReqId, locationFilter]);
+
+  const positions = useMemo(() => {
+    if (!requisitionId) return [];
+    const list = positionsByReqId[requisitionId] || [];
+    if (!locationFilter) return list;
+    return list.filter((p) => p.locationId === locationFilter);
+  }, [positionsByReqId, requisitionId, locationFilter]);
+
+  // Drop stale selection when location / req filter changes.
+  useEffect(() => {
+    if (requisitionId && !filteredRequisitions.some((r) => r.id === requisitionId)) {
+      setRequisitionId("");
+      setPositionId("");
+      pendingPositionIdRef.current = "";
+    }
+  }, [filteredRequisitions, requisitionId]);
 
   useEffect(() => {
     if (!requisitionId) {
-      setPositions([]);
       setPositionId("");
       return;
     }
-    // Ignore stale responses (requisition changed, or StrictMode's dev double-invoke) so an
-    // older response can't consume/clear the position restored from the Schedule page.
-    let cancelled = false;
-    recruiterApiService.getActivePositionsByRequisition(requisitionId)
-      .then((res) => {
-        if (cancelled) return;
-        const list = res.data.data || [];
-        setPositions(list);
-        const pending = pendingPositionIdRef.current;
-        pendingPositionIdRef.current = "";
-        setPositionId(pending && list.some((p) => p.id === pending) ? pending : "");
-      })
-      .catch(() => { if (!cancelled) toast.error("Failed to load positions"); });
-    return () => { cancelled = true; };
-  }, [requisitionId]);
+    const pending = pendingPositionIdRef.current;
+    if (pending && positions.some((p) => p.id === pending)) {
+      pendingPositionIdRef.current = "";
+      setPositionId(pending);
+      return;
+    }
+    if (positionId && !positions.some((p) => p.id === positionId)) {
+      setPositionId("");
+    }
+  }, [requisitionId, positions, positionId]);
 
   /**
    * candidates: [{ id, name }] - in reschedule mode each also carries its current
@@ -89,7 +148,31 @@ const CandidateWorkflow = () => {
     <div>
       <div className="app-card mb-3">
         <div className="row">
-          <div className="col-md-6 mb-2">
+          <div className="col-md-4 mb-2">
+            <label className="form-label fs-14 text-muted">Location</label>
+            {isPlantUser ? (
+              <input
+                className="form-control"
+                value={userLocationName || locationOptions.find((o) => o.value === locationFilter)?.label || "Your plant"}
+                disabled
+                readOnly
+                aria-label="Location"
+              />
+            ) : (
+              <SearchableSelect
+                value={locationFilter}
+                onChange={setLocationFilter}
+                placeholder="All Locations"
+                searchPlaceholder="Search locations..."
+                ariaLabel="Location"
+                options={[
+                  { value: "", label: "All Locations" },
+                  ...locationOptions,
+                ]}
+              />
+            )}
+          </div>
+          <div className="col-md-4 mb-2">
             <label className="form-label fs-14 text-muted">Requisition</label>
             <SearchableSelect
               value={requisitionId}
@@ -99,11 +182,11 @@ const CandidateWorkflow = () => {
               ariaLabel="Requisition"
               options={[
                 { value: "", label: "Select Requisition" },
-                ...requisitions.map((r) => ({ value: r.id, label: `${r.requisitionCode} - ${r.title}` })),
+                ...filteredRequisitions.map((r) => ({ value: r.id, label: `${r.requisitionCode} - ${r.title}` })),
               ]}
             />
           </div>
-          <div className="col-md-6 mb-2">
+          <div className="col-md-4 mb-2">
             <label className="form-label fs-14 text-muted">Position</label>
             <SearchableSelect
               value={positionId}

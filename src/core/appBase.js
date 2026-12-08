@@ -11,6 +11,11 @@ export function withPublicUrl(path) {
 
 /** Hard navigation when the RMS session is missing. Password login is not a route. */
 export function redirectToLogin() {
+  try {
+    sessionStorage.setItem("rms_auth_exit", "session");
+  } catch {
+    /* ignore */
+  }
   const path = withPublicUrl("/unauthorized");
   if (window.location.pathname !== path) {
     window.location.href = path;

@@ -5,6 +5,7 @@ import { toast } from "react-toastify";
 import recruiterApiService from "../../core/recruiterApiService";
 import masterApiService from "../../core/masterApiService";
 import DateInput from "../../shared/DateInput";
+import { deptLinkedToLocation } from "../../shared/deptLocationLink";
 
 // SCL_02: Start Date / Expected Fulfilment Date must be future dates - "future" means after today.
 const tomorrowStr = () => {
@@ -60,20 +61,33 @@ const CreateRequisition = () => {
       .catch(() => toast.error("Failed to load departments"));
     masterApiService.getLocations()
       .then((res) => {
-        setLocations(res.data.data || []);
+        const locs = res.data.data || [];
+        setLocations(locs);
         if (plantLocationLocked && currentUser?.locationId) {
-          setForm((prev) => ({ ...prev, locationId: currentUser.locationId }));
+          setForm((prev) => {
+            const next = { ...prev, locationId: currentUser.locationId };
+            if (next.departmentId && departments.length) {
+              const loc = locs.find((l) => l.id === currentUser.locationId);
+              const dept = departments.find((d) => d.id === next.departmentId);
+              if (!deptLinkedToLocation(dept, loc)) next.departmentId = "";
+            }
+            return next;
+          });
         }
       })
       .catch(() => toast.error("Failed to load locations"));
   }, [plantLocationLocked, currentUser?.locationId]);
 
-  const deptLinkedToLocation = (dept, loc) => {
-    if (!dept || !loc) return true;
-    const buIds = dept.businessUnitHrmsIds || [];
-    if (!buIds.length || !loc.hrmsId) return true;
-    return buIds.includes(loc.hrmsId);
-  };
+  // When departments arrive after location is already set, drop incompatible dept.
+  useEffect(() => {
+    if (scopeLocked) return;
+    if (!form.locationId || !form.departmentId || !departments.length || !locations.length) return;
+    const loc = locations.find((l) => l.id === form.locationId);
+    const dept = departments.find((d) => d.id === form.departmentId);
+    if (!deptLinkedToLocation(dept, loc)) {
+      setForm((prev) => ({ ...prev, departmentId: "" }));
+    }
+  }, [scopeLocked, departments, locations, form.locationId, form.departmentId]);
 
   const filteredDepartments = form.locationId
     ? departments.filter((d) => {

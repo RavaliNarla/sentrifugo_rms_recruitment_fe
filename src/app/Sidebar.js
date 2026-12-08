@@ -15,7 +15,8 @@ const Sidebar = () => {
 
   const showCandidateWorkflow =
     privileges.CandidatePool || privileges.InterviewPool || privileges.CompensationPool || privileges.OfferPool;
-  const showApprovals = privileges.L1Approval || privileges.L2Approval || privileges.L3Approval;
+  const showRequisitionApprovals = !!privileges.RequisitionApprovals;
+  const showOfferApprovals = !!privileges.OfferApprovals;
 
   return (
     <aside className="sidebar">
@@ -52,17 +53,21 @@ const Sidebar = () => {
           </NavLink>
         )}
 
-        {showApprovals && (
+        {(showRequisitionApprovals || showOfferApprovals) && (
           <>
             <div className="nav-label">Approvals</div>
-            <NavLink to="/approvals" className={({ isActive }) => (isActive ? "active" : "")}>
-              <i className="bi bi-check2-square" />
-              <span className="label">Requisition Approvals</span>
-            </NavLink>
-            <NavLink to="/offer-approvals" className={({ isActive }) => (isActive ? "active" : "")}>
-              <i className="bi bi-envelope-paper-fill" />
-              <span className="label">Offer Approvals</span>
-            </NavLink>
+            {showRequisitionApprovals && (
+              <NavLink to="/approvals" className={({ isActive }) => (isActive ? "active" : "")}>
+                <i className="bi bi-check2-square" />
+                <span className="label">Requisition Approvals</span>
+              </NavLink>
+            )}
+            {showOfferApprovals && (
+              <NavLink to="/offer-approvals" className={({ isActive }) => (isActive ? "active" : "")}>
+                <i className="bi bi-envelope-paper-fill" />
+                <span className="label">Offer Approvals</span>
+              </NavLink>
+            )}
           </>
         )}
 
@@ -76,37 +81,43 @@ const Sidebar = () => {
           </>
         )}
 
-        {privileges.Admin && (
+        {(privileges.Admin || privileges.MasterData) && (
           <>
             <div className="nav-label">Administration</div>
-            <NavLink to="/admin/users" className={({ isActive }) => (isActive ? "active" : "")}>
-              <i className="bi bi-person-badge-fill" />
-              <span className="label">Users</span>
-            </NavLink>
-            <NavLink to="/admin/departments" className={({ isActive }) => (isActive ? "active" : "")}>
-              <i className="bi bi-building" />
-              <span className="label">Departments</span>
-            </NavLink>
-            <NavLink to="/admin/locations" className={({ isActive }) => (isActive ? "active" : "")}>
-              <i className="bi bi-geo-alt-fill" />
-              <span className="label">Locations</span>
-            </NavLink>
-            <NavLink to="/admin/position-titles" className={({ isActive }) => (isActive ? "active" : "")}>
-              <i className="bi bi-award-fill" />
-              <span className="label">Position Titles</span>
-            </NavLink>
-            <NavLink to="/admin/education-qualifications" className={({ isActive }) => (isActive ? "active" : "")}>
-              <i className="bi bi-mortarboard-fill" />
-              <span className="label">Education Qualifications</span>
-            </NavLink>
-            <NavLink to="/admin/specializations" className={({ isActive }) => (isActive ? "active" : "")}>
-              <i className="bi bi-mortarboard" />
-              <span className="label">Specializations</span>
-            </NavLink>
-            <NavLink to="/admin/certifications" className={({ isActive }) => (isActive ? "active" : "")}>
-              <i className="bi bi-patch-check-fill" />
-              <span className="label">Certifications</span>
-            </NavLink>
+            {privileges.Admin && (
+              <NavLink to="/admin/users" className={({ isActive }) => (isActive ? "active" : "")}>
+                <i className="bi bi-person-badge-fill" />
+                <span className="label">Users</span>
+              </NavLink>
+            )}
+            {privileges.MasterData && (
+              <>
+                <NavLink to="/admin/departments" className={({ isActive }) => (isActive ? "active" : "")}>
+                  <i className="bi bi-building" />
+                  <span className="label">Departments</span>
+                </NavLink>
+                <NavLink to="/admin/locations" className={({ isActive }) => (isActive ? "active" : "")}>
+                  <i className="bi bi-geo-alt-fill" />
+                  <span className="label">Locations</span>
+                </NavLink>
+                <NavLink to="/admin/position-titles" className={({ isActive }) => (isActive ? "active" : "")}>
+                  <i className="bi bi-award-fill" />
+                  <span className="label">Position Titles</span>
+                </NavLink>
+                <NavLink to="/admin/education-qualifications" className={({ isActive }) => (isActive ? "active" : "")}>
+                  <i className="bi bi-mortarboard-fill" />
+                  <span className="label">Education Qualifications</span>
+                </NavLink>
+                <NavLink to="/admin/specializations" className={({ isActive }) => (isActive ? "active" : "")}>
+                  <i className="bi bi-mortarboard" />
+                  <span className="label">Specializations</span>
+                </NavLink>
+                <NavLink to="/admin/certifications" className={({ isActive }) => (isActive ? "active" : "")}>
+                  <i className="bi bi-patch-check-fill" />
+                  <span className="label">Certifications</span>
+                </NavLink>
+              </>
+            )}
           </>
         )}
       </nav>

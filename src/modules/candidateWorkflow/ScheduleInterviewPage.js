@@ -1,12 +1,17 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import recruiterApiService from "../../core/recruiterApiService";
+import masterApiService from "../../core/masterApiService";
 import ConfirmModal from "../../shared/ConfirmModal";
 import DateInput from "../../shared/DateInput";
 import TimeInput, { formatTime12 } from "../../shared/TimeInput";
 import { formatDate } from "../../shared/dateFormat";
 import { generateSlotsSkippingBreaks } from "./components/ScheduleInterviewModal";
+
+const isCorporateName = (name) =>
+  !!name && String(name).toUpperCase().includes("CORPORATE");
 
 const DURATIONS = [15, 20, 30, 45, 60];
 
@@ -60,6 +65,7 @@ const makeRescheduleDay = (list) => {
 const ScheduleInterviewPage = () => {
   const navigate = useNavigate();
   const { state } = useLocation();
+  const currentUser = useSelector((s) => s.user);
   // De-duplicate by id: a repeated id breaks React's row keys and leaves ghost rows behind.
   const candidates = useMemo(() => {
     const seen = new Set();
@@ -76,8 +82,16 @@ const ScheduleInterviewPage = () => {
 
   const [panels, setPanels] = useState([]);
   const [contextLine, setContextLine] = useState("");
+  const [jobLocation, setJobLocation] = useState({ id: null, name: "" });
+  const [corporateLocation, setCorporateLocation] = useState({ id: null, name: "Corporate Office" });
+  const [interviewLocationId, setInterviewLocationId] = useState("");
   const [days, setDays] = useState(() => [initialDay]);
   const [roundName, setRoundName] = useState(initialRoundName);
+
+  const showInterviewLocation =
+    Boolean(currentUser?.corporateAccess) &&
+    Boolean(jobLocation.id) &&
+    !isCorporateName(jobLocation.name);
   /** candidateId -> { dayId, start, end, manual } */
   const [assign, setAssign] = useState({});
   const [editingId, setEditingId] = useState(null);
@@ -95,7 +109,8 @@ const ScheduleInterviewPage = () => {
     Promise.all([
       recruiterApiService.getRequisition(returnTo.requisitionId).catch(() => null),
       recruiterApiService.getActivePositionsByRequisition(returnTo.requisitionId).catch(() => null),
-    ]).then(([reqRes, posRes]) => {
+      masterApiService.getLocations("").catch(() => null),
+    ]).then(([reqRes, posRes, locRes]) => {
       const req = reqRes?.data?.data;
       const pos = (posRes?.data?.data || []).find((p) => p.id === returnTo.positionId);
       setContextLine([
@@ -103,6 +118,17 @@ const ScheduleInterviewPage = () => {
         pos ? `${pos.positionTitleName} - ${pos.locationName}` : null,
       ].filter(Boolean).join(" · "));
       const locationId = pos?.locationId || undefined;
+      const jobLoc = {
+        id: pos?.locationId || null,
+        name: pos?.locationName || "",
+      };
+      setJobLocation(jobLoc);
+      setInterviewLocationId(jobLoc.id || "");
+      const locs = locRes?.data?.data || [];
+      const corp = locs.find((l) => isCorporateName(l.name));
+      if (corp) {
+        setCorporateLocation({ id: corp.id, name: corp.name });
+      }
       recruiterApiService.getPanels(locationId ? { locationId } : undefined)
         .then((res) => setPanels(res.data.data || []))
         .catch(() => toast.error("Failed to load panels"));
@@ -295,9 +321,19 @@ const ScheduleInterviewPage = () => {
     try {
       // One request for all days - the backend saves every day or none.
       const save = isReschedule ? recruiterApiService.rescheduleInterviewsMultiDay : recruiterApiService.scheduleInterviewsMultiDay;
+      const interviewLocName =
+        interviewLocationId === corporateLocation.id
+          ? corporateLocation.name
+          : jobLocation.name;
       await save({
         round,
         roundName: roundName.trim() || undefined,
+        ...(showInterviewLocation && interviewLocationId
+          ? {
+              interviewLocationId,
+              interviewLocationName: interviewLocName || undefined,
+            }
+          : {}),
         days: days.map((day) => {
           const dayCandidates = candidates.filter((c) => assign[c.id]?.dayId === day.id);
           return {
@@ -361,6 +397,24 @@ const ScheduleInterviewPage = () => {
               {verb} Interviews <span className="text-muted fw-normal">· Round {round}{round > 1 && !isReschedule ? " (next round)" : ""}{roundName.trim() ? ` — ${roundName.trim()}` : ""}</span>
             </div>
             {contextLine && <div className="text-muted small">{contextLine}</div>}
+            {showInterviewLocation && (
+              <div className="mt-2" style={{ maxWidth: 360 }}>
+                <label className="form-label mb-1">Interview location</label>
+                <select
+                  className="form-select form-select-sm"
+                  value={interviewLocationId || ""}
+                  onChange={(e) => setInterviewLocationId(e.target.value)}
+                >
+                  {jobLocation.id && (
+                    <option value={jobLocation.id}>{jobLocation.name} (job plant)</option>
+                  )}
+                  {corporateLocation.id && (
+                    <option value={corporateLocation.id}>{corporateLocation.name}</option>
+                  )}
+                </select>
+                <div className="text-muted small mt-1">Applies to all days in this schedule.</div>
+              </div>
+            )}
             <div className="mt-2" style={{ maxWidth: 360 }}>
               <label className="form-label mb-1">Round name</label>
               <input

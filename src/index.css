@@ -222,6 +222,11 @@ a {
   text-transform: capitalize;
 }
 
+/* Privilege section labels — preserve lowercase "and" (no CSS capitalize). */
+.status-pill.privilege-summary {
+  text-transform: none;
+}
+
 .status-pill-secondary {
   color: #6b7280;
   background: rgba(107,114,128,0.14);
@@ -556,12 +561,13 @@ a {
 }
 .topbar-user-pill .info { text-align: left; line-height: 1.2; }
 .topbar-user-pill .info .name { font-size: 0.85rem; font-weight: 700; color: var(--tb-title); }
-.topbar-user-pill .info .role { font-size: 0.72rem; font-weight: 600; color: var(--brand-primary); text-transform: capitalize; }
+/* Do not capitalize — keeps conjunction "and" lowercase in privilege summaries. */
+.topbar-user-pill .info .role { font-size: 0.72rem; font-weight: 600; color: var(--brand-primary); text-transform: none; }
 .topbar-user-pill .chevron { color: var(--tb-sub); font-size: 0.7rem; }
 
 .topbar-profile-menu {
   padding: 6px 0; border-radius: 10px; border: 1px solid var(--tb-border);
-  box-shadow: 0 8px 24px rgba(15, 60, 30, 0.14); min-width: 280px; max-width: 360px;
+  box-shadow: 0 8px 24px rgba(15, 60, 30, 0.14); min-width: 300px; max-width: 400px;
   background: #fff;
 }
 .topbar-profile-row { padding: 8px 14px; }
@@ -578,6 +584,17 @@ a {
   display: block; margin-top: 2px; font-size: 0.86rem; font-weight: 600;
   color: var(--tb-title); word-break: break-word;
 }
+.topbar-access-details { margin-top: 4px; }
+.topbar-access-section + .topbar-access-section { margin-top: 8px; }
+.topbar-access-section-title {
+  font-size: 0.78rem; font-weight: 700; color: var(--brand-primary, #1f8a3c);
+}
+.topbar-access-list {
+  margin: 2px 0 0; padding-left: 1.05rem;
+  font-size: 0.82rem; font-weight: 500; color: var(--tb-title);
+  line-height: 1.35;
+}
+.topbar-access-list li + li { margin-top: 2px; }
 .topbar-logout-btn {
   flex-shrink: 0;
   min-width: 70px; height: 32px; padding: 0 12px;
