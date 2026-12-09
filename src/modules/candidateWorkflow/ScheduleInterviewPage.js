@@ -327,7 +327,7 @@ const ScheduleInterviewPage = () => {
           : jobLocation.name;
       await save({
         round,
-        roundName: roundName.trim() || undefined,
+        ...(roundName.trim() ? { roundName: roundName.trim() } : {}),
         ...(showInterviewLocation && interviewLocationId
           ? {
               interviewLocationId,
@@ -352,9 +352,10 @@ const ScheduleInterviewPage = () => {
           };
         }),
       });
+      const roundLabel = roundName.trim() ? `Round ${round} (${roundName.trim()})` : `Round ${round}`;
       toast.success(isReschedule
-        ? `Rescheduled ${candidates.length} candidate(s) for Round ${round}. Updated invites sent.`
-        : `Scheduled ${candidates.length} candidate(s) for Round ${round} across ${days.length} day(s). Each will receive an email.`);
+        ? `Rescheduled ${candidates.length} candidate(s) for ${roundLabel}. Updated invites sent.`
+        : `Scheduled ${candidates.length} candidate(s) for ${roundLabel} across ${days.length} day(s). Each will receive an email.`);
       window.dispatchEvent(new CustomEvent("rms:notifications-refresh"));
       goBack();
     } catch (e) {

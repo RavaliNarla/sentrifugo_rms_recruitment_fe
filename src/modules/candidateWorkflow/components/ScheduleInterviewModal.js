@@ -337,7 +337,8 @@ const ScheduleInterviewModal = ({ candidates, round = 1, mode = "schedule", onCl
         endTime: toApiTime(endTime),
         durationMinutes: Number(durationMinutes),
         round: interviewRound,
-        roundName: roundName.trim() || undefined,
+        // Always send a string or omit — empty/whitespace must not wipe a server-side name on reschedule.
+        ...(roundName.trim() ? { roundName: roundName.trim() } : {}),
         breaks: breaks
           .filter((b) => b.start && b.end)
           .map((b) => ({ startTime: toApiTime(b.start), endTime: toApiTime(b.end) })),
@@ -347,12 +348,15 @@ const ScheduleInterviewModal = ({ candidates, round = 1, mode = "schedule", onCl
           endTime: toApiTime(assignments[c.id].end),
         })),
       };
+      const roundLabel = roundName.trim()
+        ? `Round ${interviewRound} (${roundName.trim()})`
+        : `Round ${interviewRound}`;
       if (mode === "reschedule") {
         await recruiterApiService.rescheduleInterviews(payload);
-        toast.success(`Rescheduled ${candidates.length} candidate(s) for Round ${interviewRound}. Updated invites sent.`);
+        toast.success(`Rescheduled ${candidates.length} candidate(s) for ${roundLabel}. Updated invites sent.`);
       } else {
         await recruiterApiService.scheduleInterviews(payload);
-        toast.success(`Scheduled ${candidates.length} candidate(s) for Round ${interviewRound}. Each will receive an email.`);
+        toast.success(`Scheduled ${candidates.length} candidate(s) for ${roundLabel}. Each will receive an email.`);
       }
       window.dispatchEvent(new CustomEvent("rms:notifications-refresh"));
       onScheduled();
