@@ -5,6 +5,7 @@ import { toast } from "react-toastify";
 import recruiterApiService from "../../core/recruiterApiService";
 import { refreshNotifications } from "../../core/notificationEvents";
 import Pagination from "../../shared/Pagination";
+import QualificationGroupsSummary from "../../shared/QualificationGroupsSummary";
 import { formatDate, formatIstDateTime } from "../../shared/dateFormat";
 import "../jobPosting/JobPostings.css";
 
@@ -382,23 +383,8 @@ const Approvals = () => {
                                   if (min != null) return `₹${fmt(min)}+`;
                                   return `up to ₹${fmt(max)}`;
                                 })()}</span>
-                                <span><b>Education:</b> {(() => {
-                                  const groups = pos.qualificationGroups;
-                                  if (!groups?.length) return "-";
-                                  const formatEdu = (e) => {
-                                    const specs = (e.specializationNames || []).join(", ");
-                                    const certs = (e.certificationNames || []).join(", ");
-                                    let part = e.educationQualificationName || "Education";
-                                    if (specs) part += ` (${specs})`;
-                                    if (certs) part += ` · Certifications: ${certs}`;
-                                    return part;
-                                  };
-                                  return groups.map((g) => {
-                                    const body = (g.educations || []).map(formatEdu).join(" AND ") || "—";
-                                    return groups.length > 1 ? `(${body})` : body;
-                                  }).join(" OR ");
-                                })()}</span>
                               </div>
+                              <QualificationGroupsSummary groups={pos.qualificationGroups} className="mt-2" />
                             </div>
                             <div className="position-actions" onClick={(e) => e.stopPropagation()}>
                               <button

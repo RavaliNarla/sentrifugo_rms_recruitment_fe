@@ -184,9 +184,20 @@
   display: flex;
   gap: 20px;
   font-size: 0.8rem;
-  color: #404040;
+  color: #2f3d36;
   margin-top: 6px;
   flex-wrap: wrap;
+}
+
+.position-meta-inline b,
+.position-education .position-meta-label,
+.position-education .position-meta-label b {
+  color: #2f3d36;
+  font-weight: 600;
+}
+
+.position-education {
+  color: #2f3d36;
 }
 
 .position-actions {

@@ -26,10 +26,11 @@ const STATUS_LABELS = {
   SENT_TO_ONBOARDING: "SENT TO ONBOARDING",
 };
 
-/** Display-only: R{round} + status (e.g. R1 QUALIFIED). Backend status values unchanged. */
+/** Display-only: R{round} + status (e.g. R1 QUALIFIED). SENT TO ONBOARDING has no round prefix. */
 const poolStatusLabel = (status, round) => {
   if (!status) return "-";
   const label = STATUS_LABELS[status] || String(status).replace(/_/g, " ");
+  if (status === "SENT_TO_ONBOARDING") return label;
   const r = round != null && round !== "" ? Number(round) : 1;
   const roundNum = Number.isFinite(r) && r > 0 ? r : 1;
   return `R${roundNum} ${label}`;
@@ -43,6 +44,7 @@ const formatRoundCell = (round, roundName) => {
 };
 
 const STATUS_FILTER_OPTIONS = ["INVITE_SENT", "SCHEDULED", "DECLINED", "QUALIFIED", "DISQUALIFIED", "SENT_TO_ONBOARDING"];
+const ROUND_STATUS_FILTER_OPTIONS = STATUS_FILTER_OPTIONS.filter((s) => s !== "SENT_TO_ONBOARDING");
 
 const COMPETENCY_LABELS = [
   { key: "TECHNICAL_KNOWLEDGE", label: "Technical Knowledge" },
@@ -358,7 +360,8 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
             ariaLabel="Status filter"
             options={[
               { value: "", label: "All Statuses" },
-              ...rounds.flatMap((r) => STATUS_FILTER_OPTIONS.map((s) => ({ value: `${r}|${s}`, label: poolStatusLabel(s, r) }))),
+              ...rounds.flatMap((r) => ROUND_STATUS_FILTER_OPTIONS.map((s) => ({ value: `${r}|${s}`, label: poolStatusLabel(s, r) }))),
+              { value: "|SENT_TO_ONBOARDING", label: "SENT TO ONBOARDING" },
             ]}
           />
           <div className="search-boxpost">
@@ -411,7 +414,7 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
           {canSendToOnboarding && (
             <button
               type="button"
-              className="btn btn-outline-primary"
+              className="btn btn-blue-dark"
               disabled={sendingOnboarding}
               onClick={handleSendToOnboarding}
             >

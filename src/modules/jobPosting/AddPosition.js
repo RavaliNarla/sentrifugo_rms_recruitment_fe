@@ -529,71 +529,90 @@ const AddPosition = () => {
         <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.locationId || ""}</div>
       </div>
 
-      <div className="mb-3" ref={(el) => (fieldRefs.current.jobDescription = el)}>
-        <label className="form-label">Roles &amp; Responsibilities</label>
-        <textarea
-          className={`form-control ${errors.jobDescription ? "is-invalid" : ""}`}
-          rows={4}
-          value={form.jobDescription}
-          onChange={(e) => setField("jobDescription", e.target.value)}
-        />
-        <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.jobDescription || ""}</div>
-      </div>
+      <div
+        className="mb-3 border rounded p-3"
+        style={{ background: "var(--bs-gray-100, #f8f9fa)" }}
+        ref={(el) => {
+          fieldRefs.current.jobDescription = el;
+          fieldRefs.current.jdDoc = el;
+        }}
+      >
+        <div className="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
+          <div>
+            <label className="form-label mb-1">Roles &amp; responsibilities / JD</label>
+            <div className="text-muted fs-13">
+              Provide Roles &amp; Responsibilities and/or a JD document (at least one required).
+            </div>
+          </div>
+        </div>
 
-      <div className="mb-3" ref={(el) => (fieldRefs.current.jdDoc = el)}>
-        <label className="form-label d-block">Job Description (JD) document</label>
-        {!viewOnly && (
-          <div className="d-flex flex-wrap align-items-center gap-2">
-            <input
-              ref={jdDocInputRef}
-              type="file"
-              className={`form-control ${errors.jdDoc ? "is-invalid" : ""}`}
-              style={{ maxWidth: 420 }}
-              accept=".pdf,.docx,.png,.jpg,.jpeg"
-              onChange={(e) => handleDocChange(e, {
-                setFile: setJdDoc,
-                setUrl: setJdDocUrl,
-                setClear: setClearJdDoc,
-                errorKey: "jdDoc",
-                label: "Job Description document",
-              })}
-            />
-            {(jdDoc || jdDocUrl) && (
-              <button
-                type="button"
-                className="btn btn-outline-secondary btn-sm"
-                onClick={() => clearDoc({
-                  inputRef: jdDocInputRef,
+        <div className="mb-3">
+          <label className="form-label">Roles &amp; Responsibilities</label>
+          <textarea
+            className={`form-control ${errors.jobDescription ? "is-invalid" : ""}`}
+            rows={4}
+            value={form.jobDescription}
+            onChange={(e) => setField("jobDescription", e.target.value)}
+            disabled={viewOnly}
+          />
+          <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.jobDescription || ""}</div>
+        </div>
+
+        <div>
+          <label className="form-label d-block">Job Description (JD) document</label>
+          {!viewOnly && (
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              <input
+                ref={jdDocInputRef}
+                type="file"
+                className={`form-control ${errors.jdDoc ? "is-invalid" : ""}`}
+                style={{ maxWidth: 420, background: "#fff" }}
+                accept=".pdf,.docx,.png,.jpg,.jpeg"
+                onChange={(e) => handleDocChange(e, {
                   setFile: setJdDoc,
                   setUrl: setJdDocUrl,
                   setClear: setClearJdDoc,
+                  errorKey: "jdDoc",
+                  label: "Job Description document",
                 })}
-              >
-                Clear
-              </button>
-            )}
-          </div>
-        )}
-        <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.jdDoc || ""}</div>
-        {!viewOnly && (
-          <small className="text-muted d-block">PDF, DOCX, PNG or JPEG. Provide Roles &amp; Responsibilities and/or a JD document (at least one required).</small>
-        )}
-        {jdDocUrl && (
-          // span: stays clickable in viewOnly even when parent fieldset is disabled
-          <span
-            role="button"
-            tabIndex={0}
-            className="btn btn-link p-0 mt-1"
-            style={{ cursor: "pointer" }}
-            onClick={() => filePreview.openFile(jdDocUrl, "Job Description")}
-            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") filePreview.openFile(jdDocUrl, "Job Description"); }}
-          >
-            <i className="bi bi-file-earmark-text me-1" /> View {viewOnly ? "" : "currently "}uploaded JD
-          </span>
-        )}
-        {jdDoc && !jdDocUrl && (
-          <small className="text-muted d-block mt-1">New file selected: {jdDoc.name}</small>
-        )}
+              />
+              {(jdDoc || jdDocUrl) && (
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary btn-sm"
+                  onClick={() => clearDoc({
+                    inputRef: jdDocInputRef,
+                    setFile: setJdDoc,
+                    setUrl: setJdDocUrl,
+                    setClear: setClearJdDoc,
+                  })}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          )}
+          <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.jdDoc || ""}</div>
+          {!viewOnly && (
+            <small className="text-muted d-block">PDF, DOCX, PNG or JPEG.</small>
+          )}
+          {jdDocUrl && (
+            // span: stays clickable in viewOnly even when parent fieldset is disabled
+            <span
+              role="button"
+              tabIndex={0}
+              className="btn btn-link p-0 mt-1"
+              style={{ cursor: "pointer" }}
+              onClick={() => filePreview.openFile(jdDocUrl, "Job Description")}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") filePreview.openFile(jdDocUrl, "Job Description"); }}
+            >
+              <i className="bi bi-file-earmark-text me-1" /> View {viewOnly ? "" : "currently "}uploaded JD
+            </span>
+          )}
+          {jdDoc && !jdDocUrl && (
+            <small className="text-muted d-block mt-1">New file selected: {jdDoc.name}</small>
+          )}
+        </div>
       </div>
 
       <div className="mb-3" ref={(el) => (fieldRefs.current.qualificationGroups = el)}>
