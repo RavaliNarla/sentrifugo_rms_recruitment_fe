@@ -365,8 +365,38 @@ const Approvals = () => {
                               <div className="position-meta-inline">
                                 <span><b>Location:</b> {pos.locationName}</span>
                                 <span><b>Vacancies:</b> {pos.vacancies}</span>
-                                <span><b>Experience:</b> {pos.experienceYears ?? "-"} yrs</span>
-                                <span><b>Education:</b> {pos.educationQualificationName || "-"}</span>
+                                <span><b>Experience:</b> {(() => {
+                                  const min = pos.minExperienceYears ?? pos.experienceYears;
+                                  const max = pos.maxExperienceYears;
+                                  if (min == null && max == null) return "-";
+                                  if (min != null && max != null) return `${min}–${max} yrs`;
+                                  if (min != null) return `${min}+ yrs`;
+                                  return `up to ${max} yrs`;
+                                })()}</span>
+                                <span><b>CTC:</b> {(() => {
+                                  const min = pos.minCtc;
+                                  const max = pos.maxCtc;
+                                  if (min == null && max == null) return "-";
+                                  const fmt = (n) => Number(n).toLocaleString("en-IN");
+                                  if (min != null && max != null) return `₹${fmt(min)}–₹${fmt(max)}`;
+                                  if (min != null) return `₹${fmt(min)}+`;
+                                  return `up to ₹${fmt(max)}`;
+                                })()}</span>
+                                <span><b>Education:</b> {(() => {
+                                  const groups = pos.qualificationGroups;
+                                  if (!groups?.length) return "-";
+                                  return groups.map((g, gi) => {
+                                    const body = (g.educations || []).map((e) => {
+                                      const specs = (e.specializationNames || []).join(", ");
+                                      const certs = (e.certificationNames || []).join(", ");
+                                      let part = e.educationQualificationName || "Education";
+                                      if (specs) part += ` (${specs})`;
+                                      if (certs) part += ` · Certs: ${certs}`;
+                                      return part;
+                                    }).join(" / ") || "—";
+                                    return groups.length > 1 ? `[${gi + 1}] ${body}` : body;
+                                  }).join("  OR  ");
+                                })()}</span>
                               </div>
                             </div>
                             <div className="position-actions" onClick={(e) => e.stopPropagation()}>

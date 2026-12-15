@@ -362,6 +362,7 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
                   endTime: r.endTime,
                   durationMinutes: r.durationMinutes,
                   roundName: r.roundName,
+                  interviewMode: r.interviewMode,
                 })), rescheduleRound, "reschedule")}
               >
                 <i className="bi bi-calendar2-week me-1" />
@@ -398,6 +399,7 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
               <th></th>
               <th>Candidate</th>
               <th>Round</th>
+              <th>Mode</th>
               <th>Date</th>
               <th>Time</th>
               <th>Panel</th>
@@ -426,6 +428,25 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
                 </td>
                 <td>{r.candidateName}</td>
                 <td>{formatRoundCell(r.round, r.roundName)}</td>
+                <td>
+                  {(() => {
+                    const m = String(r.interviewMode || "").toUpperCase();
+                    if (!r.interviewDate) return "-";
+                    if (m === "OFFLINE") return <span title="Offline"><i className="bi bi-geo-alt me-1" />Offline</span>;
+                    if (m === "ANY") {
+                      return (
+                        <span title="Any (online or in person)">
+                          <i
+                            className="bi bi-arrow-repeat me-1"
+                            style={{ WebkitTextStroke: "0.20px currentColor", paintOrder: "stroke fill" }}
+                          />
+                          Any
+                        </span>
+                      );
+                    }
+                    return <span title="Online"><i className="bi bi-camera-video me-1" />Online</span>;
+                  })()}
+                </td>
                 <td>{formatDate(r.interviewDate)}</td>
                 <td>{r.startTime ? `${formatTime12(r.startTime)} - ${formatTime12(r.endTime)}` : "-"}</td>
                 <td>{r.panelName || "-"}</td>
@@ -448,7 +469,7 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
               </tr>
             ))}
             {rows.length === 0 && (
-              <tr><td colSpan={8} className="text-center text-muted py-4">No candidates in the interview pool.</td></tr>
+              <tr><td colSpan={9} className="text-center text-muted py-4">No candidates in the interview pool.</td></tr>
             )}
           </tbody>
         </table>

@@ -9,18 +9,30 @@ import ConfirmModal from "../../shared/ConfirmModal";
 import PdfViewerModal from "../../shared/PdfViewerModal";
 import { useFilePreview } from "../../shared/useFilePreview";
 import { deptLinkedToLocation } from "../../shared/deptLocationLink";
+import MultiCheckSelect from "../../shared/MultiCheckSelect";
+
+const emptyEducationRow = () => ({
+  educationQualificationId: "",
+  specializationIds: [],
+  certificationIds: [],
+});
+const emptyQualificationGroup = () => ({
+  educations: [emptyEducationRow()],
+});
 
 const EMPTY_FORM = {
   departmentId: "",
   locationId: "",
   positionTitleId: "",
   jobDescription: "",
-  educationQualificationId: "",
-  specializationId: "",
-  experienceYears: "",
-  certificationId: "",
+  qualificationGroups: [emptyQualificationGroup()],
+  minExperienceYears: "",
+  maxExperienceYears: "",
+  minCtc: "",
+  maxCtc: "",
   medicalFitnessRequired: true,
   employmentType: "",
+  hiringType: "",
   contractualPeriod: "",
   vacancies: "",
   approvedById: "",
@@ -28,10 +40,26 @@ const EMPTY_FORM = {
   approvedOn: "",
 };
 
-const EXPERIENCE_YEARS = Array.from({ length: 31 }, (_, i) => i);
 const todayStr = () => new Date().toISOString().split("T")[0];
 
-const APPROVAL_DOC_EXTENSIONS = [".png", ".jpg", ".jpeg", ".docx", ".pdf"];
+/** Empty or 1–2 digit years only (Plant_07 follow-up). */
+const sanitizeExperienceDigits = (raw) => String(raw ?? "").replace(/\D/g, "").slice(0, 2);
+
+/** Normalize API position into editable qualification groups (certs per education row). */
+const groupsFromPosition = (pos) => {
+  if (pos?.qualificationGroups?.length) {
+    return pos.qualificationGroups.map((g) => ({
+      educations: (g.educations?.length ? g.educations : [emptyEducationRow()]).map((e) => ({
+        educationQualificationId: e.educationQualificationId || "",
+        specializationIds: (e.specializationIds || []).map(String),
+        certificationIds: (e.certificationIds || []).map(String),
+      })),
+    }));
+  }
+  return [emptyQualificationGroup()];
+};
+
+const DOC_EXTENSIONS = [".png", ".jpg", ".jpeg", ".docx", ".pdf"];
 
 const getFileExtension = (fileName) => {
   const idx = fileName.lastIndexOf(".");
@@ -54,19 +82,29 @@ const AddPosition = () => {
   const [locations, setLocations] = useState([]);
   const [positionTitles, setPositionTitles] = useState([]);
   const [educationQualifications, setEducationQualifications] = useState([]);
-  const [specializations, setSpecializations] = useState([]);
+  const [specsByEducation, setSpecsByEducation] = useState({});
   const [certifications, setCertifications] = useState([]);
   const [approvedByRoles, setApprovedByRoles] = useState([]);
   const [form, setForm] = useState(() => ({
     ...EMPTY_FORM,
     locationId: plantLocationLocked ? (currentUser.locationId || "") : "",
+    qualificationGroups: editingPosition
+      ? groupsFromPosition(editingPosition)
+      : [emptyQualificationGroup()],
   }));
   const [approvalDoc, setApprovalDoc] = useState(null);
+  const [approvalDocUrl, setApprovalDocUrl] = useState(editingPosition?.approvalDocUrl || null);
+  const [clearApprovalDoc, setClearApprovalDoc] = useState(false);
+  const [jdDoc, setJdDoc] = useState(null);
+  const [jdDocUrl, setJdDocUrl] = useState(editingPosition?.jdDocUrl || null);
+  const [clearJdDoc, setClearJdDoc] = useState(false);
   const [saving, setSaving] = useState(false);
   const [autofillPrompt, setAutofillPrompt] = useState(null);
   const [errors, setErrors] = useState({});
   const submittingRef = useRef(false);
   const fieldRefs = useRef({});
+  const approvalDocInputRef = useRef(null);
+  const jdDocInputRef = useRef(null);
 
   const departmentLocked = Boolean(requisition?.departmentId);
   // Corporate may mix position plants even when the requisition header has a location.
@@ -138,12 +176,18 @@ const AddPosition = () => {
         locationId: editingPosition.locationId,
         positionTitleId: editingPosition.positionTitleId,
         jobDescription: editingPosition.jobDescription || editingPosition.rolesResponsibilities || "",
-        educationQualificationId: editingPosition.educationQualificationId || "",
-        specializationId: editingPosition.specializationId || "",
-        experienceYears: editingPosition.experienceYears != null ? String(editingPosition.experienceYears) : "",
-        certificationId: editingPosition.certificationId || "",
+        qualificationGroups: groupsFromPosition(editingPosition),
+        minExperienceYears: (editingPosition.minExperienceYears ?? editingPosition.experienceYears) != null
+          ? sanitizeExperienceDigits(String(editingPosition.minExperienceYears ?? editingPosition.experienceYears))
+          : "",
+        maxExperienceYears: editingPosition.maxExperienceYears != null
+          ? sanitizeExperienceDigits(String(editingPosition.maxExperienceYears))
+          : "",
+        minCtc: editingPosition.minCtc != null ? String(editingPosition.minCtc) : "",
+        maxCtc: editingPosition.maxCtc != null ? String(editingPosition.maxCtc) : "",
         medicalFitnessRequired: editingPosition.medicalFitnessRequired === true,
         employmentType: editingPosition.employmentType || "",
+        hiringType: editingPosition.hiringType || "",
         contractualPeriod: editingPosition.contractualPeriod || "",
         vacancies: editingPosition.vacancies != null ? String(editingPosition.vacancies) : "",
         approvedById: editingPosition.approvedById || "",
@@ -157,17 +201,24 @@ const AddPosition = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Education -> Specialization (optional, e.g. Computer Science and Engineering for B.Tech).
+  // Prefetch specializations for every education id currently referenced in groups.
   useEffect(() => {
-    if (!form.educationQualificationId) {
-      setSpecializations([]);
-      return;
-    }
-    masterApiService.getSpecializationsByEducation(form.educationQualificationId)
-      .then((res) => setSpecializations(res.data.data || []))
-      .catch(() => toast.error("Failed to load specializations"));
+    const ids = new Set();
+    (form.qualificationGroups || []).forEach((g) => {
+      (g.educations || []).forEach((e) => {
+        if (e.educationQualificationId) ids.add(String(e.educationQualificationId));
+      });
+    });
+    ids.forEach((eduId) => {
+      if (specsByEducation[eduId]) return;
+      masterApiService.getSpecializationsByEducation(eduId)
+        .then((res) => setSpecsByEducation((prev) => (
+          prev[eduId] ? prev : { ...prev, [eduId]: res.data.data || [] }
+        )))
+        .catch(() => toast.error("Failed to load specializations"));
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.educationQualificationId]);
+  }, [form.qualificationGroups]);
 
   const loadPositionTitles = (departmentId) => {
     if (!departmentId) {
@@ -192,13 +243,15 @@ const AddPosition = () => {
     loadPositionTitles(departmentId);
   };
 
-  // Ask before applying Position Master defaults (Roles & Responsibilities / Min Experience).
+  // Ask before applying Position Master defaults (R&R / min–max experience / JD doc).
   const handlePositionTitleChange = (positionTitleId) => {
     setForm((prev) => ({ ...prev, positionTitleId }));
     const master = positionTitles.find((p) => p.id === positionTitleId);
     const hasJobDesc = master?.jobDescription && String(master.jobDescription).trim();
-    const hasExp = master?.minimumExperienceYears != null;
-    if (master && (hasJobDesc || hasExp)) {
+    const hasMinExp = master?.minimumExperienceYears != null;
+    const hasMaxExp = master?.maximumExperienceYears != null;
+    const hasJdDoc = Boolean(master?.jdDocUrl);
+    if (master && (hasJobDesc || hasMinExp || hasMaxExp || hasJdDoc)) {
       setAutofillPrompt(master);
     } else {
       setAutofillPrompt(null);
@@ -209,25 +262,56 @@ const AddPosition = () => {
     setForm((prev) => ({
       ...prev,
       // Master stores this as jobDescription; Add Position UI label is Roles & Responsibilities (SCL_16).
-      jobDescription: autofillPrompt.jobDescription || prev.jobDescription,
-      experienceYears: autofillPrompt.minimumExperienceYears != null ? String(autofillPrompt.minimumExperienceYears) : prev.experienceYears,
+      // Replace only when master has a value — otherwise keep what the user already entered.
+      jobDescription: (autofillPrompt.jobDescription && String(autofillPrompt.jobDescription).trim())
+        ? autofillPrompt.jobDescription
+        : prev.jobDescription,
+      minExperienceYears: autofillPrompt.minimumExperienceYears != null
+        ? sanitizeExperienceDigits(String(autofillPrompt.minimumExperienceYears))
+        : prev.minExperienceYears,
+      maxExperienceYears: autofillPrompt.maximumExperienceYears != null
+        ? sanitizeExperienceDigits(String(autofillPrompt.maximumExperienceYears))
+        : prev.maxExperienceYears,
     }));
+    // JD: replace only when master has a document; otherwise leave the form's current JD alone.
+    if (autofillPrompt.jdDocUrl) {
+      setJdDoc(null);
+      setJdDocUrl(autofillPrompt.jdDocUrl);
+      setClearJdDoc(false);
+      if (jdDocInputRef.current) jdDocInputRef.current.value = "";
+    }
     setAutofillPrompt(null);
   };
 
   const selectedApprovedByRole = approvedByRoles.find((a) => a.id === form.approvedById);
   const isApprovedByOthers = selectedApprovedByRole?.name?.toLowerCase() === "others";
 
-  const handleApprovalDocChange = (e) => {
+  const handleDocChange = (e, { setFile, setUrl, setClear, errorKey, label }) => {
     const file = e.target.files[0];
-    setErrors((prev) => (prev.approvalDoc ? { ...prev, approvalDoc: undefined } : prev));
-    if (file && !APPROVAL_DOC_EXTENSIONS.includes(getFileExtension(file.name))) {
-      setErrors((prev) => ({ ...prev, approvalDoc: "Approval document must be a PNG, JPEG, DOCX or PDF file" }));
+    setErrors((prev) => (prev[errorKey] ? { ...prev, [errorKey]: undefined } : prev));
+    if (file && !DOC_EXTENSIONS.includes(getFileExtension(file.name))) {
+      setErrors((prev) => ({ ...prev, [errorKey]: `${label} must be a PNG, JPEG, DOCX or PDF file` }));
       e.target.value = "";
-      setApprovalDoc(null);
+      setFile(null);
       return;
     }
-    setApprovalDoc(file || null);
+    setFile(file || null);
+    if (file) {
+      setClear(false);
+      setUrl(null);
+    }
+  };
+
+  const clearDoc = ({ inputRef, setFile, setUrl, setClear }) => {
+    setFile(null);
+    setUrl(null);
+    setClear(true);
+    if (inputRef.current) inputRef.current.value = "";
+  };
+
+  const updateGroups = (updater) => {
+    setForm((prev) => ({ ...prev, qualificationGroups: updater(prev.qualificationGroups || []) }));
+    setErrors((prev) => (prev.qualificationGroups ? { ...prev, qualificationGroups: undefined } : prev));
   };
 
   const validate = () => {
@@ -236,36 +320,51 @@ const AddPosition = () => {
     if (!form.positionTitleId) next.positionTitleId = "Position Title is required";
     if (!form.locationId) next.locationId = "Location is required";
     if (!form.jobDescription.trim()) next.jobDescription = "Roles & Responsibilities is required";
-    if (!form.educationQualificationId) next.educationQualificationId = "Education Requirement is required";
-    if (form.experienceYears === "") next.experienceYears = "Experience Required (years) is required";
+    const hasEducation = (form.qualificationGroups || []).some((g) =>
+      (g.educations || []).some((e) => e.educationQualificationId)
+    );
+    if (!hasEducation) next.qualificationGroups = "Add at least one Education Requirement";
     if (!form.employmentType) next.employmentType = "Employment Type is required";
+    if (!form.hiringType) next.hiringType = "Hiring type is required";
     if (form.employmentType === "CONTRACT" && !form.contractualPeriod.trim()) {
       next.contractualPeriod = "Contractual Period is required for Contract employment";
     }
     if (!form.vacancies || Number(form.vacancies) < 1) {
       next.vacancies = "Number of Positions to be Hired is required";
     }
-    if (!form.approvedById) next.approvedById = "Approved By is required";
+    // Experience / CTC optional (Plant_07 / 18) — digits-only 0–99; soft-check range when both set.
+    if (form.minExperienceYears !== "" && !/^\d{1,2}$/.test(form.minExperienceYears)) {
+      next.minExperienceYears = "Enter 1–2 digits, or leave blank";
+    }
+    if (form.maxExperienceYears !== "" && !/^\d{1,2}$/.test(form.maxExperienceYears)) {
+      next.maxExperienceYears = "Enter 1–2 digits, or leave blank";
+    }
+    if (!next.minExperienceYears && !next.maxExperienceYears
+        && form.minExperienceYears !== "" && form.maxExperienceYears !== ""
+        && Number(form.maxExperienceYears) < Number(form.minExperienceYears)) {
+      next.maxExperienceYears = "Maximum experience cannot be less than minimum";
+    }
+    if (form.minCtc !== "" && Number(form.minCtc) < 0) next.minCtc = "Minimum CTC cannot be negative";
+    if (form.maxCtc !== "" && Number(form.maxCtc) < 0) next.maxCtc = "Maximum CTC cannot be negative";
+    if (form.minCtc !== "" && form.maxCtc !== "" && Number(form.maxCtc) < Number(form.minCtc)) {
+      next.maxCtc = "Maximum CTC cannot be less than minimum CTC";
+    }
+    // Indent / approval fields optional (Plant_03) — validate only when filled.
     if (isApprovedByOthers && !form.approvedByOtherText.trim()) {
       next.approvedByOtherText = "Please enter the approver's name for 'Others'";
     }
-    if (!form.approvedOn) {
-      next.approvedOn = "Approved On is required";
-    } else if (form.approvedOn > todayStr()) {
+    if (form.approvedOn && form.approvedOn > todayStr()) {
       next.approvedOn = "Approved On cannot be a future date";
     }
     if (!form.medicalFitnessRequired) next.medicalFitnessRequired = "Medical Fitness Required must be checked";
-    if (!approvalDoc && !editingPosition?.approvalDocUrl) {
-      next.approvalDoc = "Upload Approval Email/Document is required";
-    }
     setErrors(next);
 
     // Scroll to the first invalid field, in the same top-to-bottom order they appear on the page.
     const fieldOrder = [
-      "departmentId", "positionTitleId", "locationId", "jobDescription",
-      "educationQualificationId", "experienceYears", "employmentType",
-      "contractualPeriod", "vacancies", "medicalFitnessRequired", "approvedById", "approvedOn",
-      "approvedByOtherText", "approvalDoc",
+      "departmentId", "positionTitleId", "locationId", "jobDescription", "jdDoc",
+      "qualificationGroups", "minExperienceYears", "maxExperienceYears", "minCtc", "maxCtc",
+      "employmentType", "hiringType", "contractualPeriod", "vacancies", "medicalFitnessRequired",
+      "approvedById", "approvedOn", "approvedByOtherText", "approvalDoc",
     ];
     const firstErrorField = fieldOrder.find((f) => next[f]);
     if (firstErrorField) {
@@ -290,23 +389,42 @@ const AddPosition = () => {
         positionTitleId: form.positionTitleId,
         jobDescription: form.jobDescription,
         rolesResponsibilities: form.jobDescription || null,
-        educationQualificationId: form.educationQualificationId || null,
-        specializationId: form.specializationId || null,
-        experienceYears: Number(form.experienceYears),
-        certificationId: form.certificationId || null,
+        qualificationGroups: (form.qualificationGroups || [])
+          .map((g) => ({
+            educations: (g.educations || [])
+              .filter((e) => e.educationQualificationId)
+              .map((e) => ({
+                educationQualificationId: e.educationQualificationId,
+                specializationIds: (e.specializationIds || []).filter(Boolean),
+                certificationIds: (e.certificationIds || []).filter(Boolean),
+              })),
+          }))
+          .filter((g) => g.educations.length > 0),
+        minExperienceYears: form.minExperienceYears === "" ? null : Number(form.minExperienceYears),
+        maxExperienceYears: form.maxExperienceYears === "" ? null : Number(form.maxExperienceYears),
+        minCtc: form.minCtc === "" ? null : Number(form.minCtc),
+        maxCtc: form.maxCtc === "" ? null : Number(form.maxCtc),
         medicalFitnessRequired: form.medicalFitnessRequired,
         employmentType: form.employmentType,
+        hiringType: form.hiringType,
         contractualPeriod: form.employmentType === "CONTRACT" ? (form.contractualPeriod || null) : null,
         vacancies: Number(form.vacancies),
         approvedById: form.approvedById || null,
         approvedByOtherText: isApprovedByOthers ? form.approvedByOtherText : null,
         approvedOn: form.approvedOn || null,
+        // Reuse master JD path when no new upload; clear flags remove stored docs.
+        jdDocUrl: !jdDoc && !clearJdDoc ? (jdDocUrl || null) : null,
+        clearJdDoc: clearJdDoc && !jdDoc,
+        clearApprovalDoc: clearApprovalDoc && !approvalDoc,
       };
 
       const formData = new FormData();
       formData.append("position", JSON.stringify(positionPayload));
       if (approvalDoc) {
         formData.append("approvalDoc", approvalDoc);
+      }
+      if (jdDoc) {
+        formData.append("jdDoc", jdDoc);
       }
 
       if (editingPosition) {
@@ -414,52 +532,280 @@ const AddPosition = () => {
         <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.jobDescription || ""}</div>
       </div>
 
-      <div className="row">
-        <div className="col-md-6 mb-3" ref={(el) => (fieldRefs.current.educationQualificationId = el)}>
-          <label className="form-label">Education Requirement <span className="text-danger">*</span></label>
-          <select className={`form-select ${errors.educationQualificationId ? "is-invalid" : ""}`} value={form.educationQualificationId} onChange={(e) => { setForm({ ...form, educationQualificationId: e.target.value, specializationId: "" }); setErrors((prev) => (prev.educationQualificationId ? { ...prev, educationQualificationId: undefined } : prev)); }}>
-            <option value="">Select</option>
-            {educationQualifications.map((e2) => <option key={e2.id} value={e2.id}>{e2.name}</option>)}
-          </select>
-          <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.educationQualificationId || ""}</div>
-        </div>
-        <div className="col-md-6 mb-3">
-          <label className="form-label">Specialization (optional)</label>
-          <select
-            className="form-select"
-            value={form.specializationId}
-            disabled={!form.educationQualificationId}
-            onChange={(e) => setForm({ ...form, specializationId: e.target.value })}
+      <div className="mb-3" ref={(el) => (fieldRefs.current.jdDoc = el)}>
+        <label className="form-label d-block">Job Description (JD) document</label>
+        {!viewOnly && (
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            <input
+              ref={jdDocInputRef}
+              type="file"
+              className={`form-control ${errors.jdDoc ? "is-invalid" : ""}`}
+              style={{ maxWidth: 420 }}
+              accept=".pdf,.docx,.png,.jpg,.jpeg"
+              onChange={(e) => handleDocChange(e, {
+                setFile: setJdDoc,
+                setUrl: setJdDocUrl,
+                setClear: setClearJdDoc,
+                errorKey: "jdDoc",
+                label: "Job Description document",
+              })}
+            />
+            {(jdDoc || jdDocUrl) && (
+              <button
+                type="button"
+                className="btn btn-outline-secondary btn-sm"
+                onClick={() => clearDoc({
+                  inputRef: jdDocInputRef,
+                  setFile: setJdDoc,
+                  setUrl: setJdDocUrl,
+                  setClear: setClearJdDoc,
+                })}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        )}
+        <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.jdDoc || ""}</div>
+        {!viewOnly && (
+          <small className="text-muted d-block">PDF, DOCX, PNG or JPEG. Roles &amp; Responsibilities above stays required.</small>
+        )}
+        {jdDocUrl && (
+          // span: stays clickable in viewOnly even when parent fieldset is disabled
+          <span
+            role="button"
+            tabIndex={0}
+            className="btn btn-link p-0 mt-1"
+            style={{ cursor: "pointer" }}
+            onClick={() => filePreview.openFile(jdDocUrl, "Job Description")}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") filePreview.openFile(jdDocUrl, "Job Description"); }}
           >
-            <option value="">{form.educationQualificationId ? "Select" : "Select Education Requirement first"}</option>
-            {specializations.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+            <i className="bi bi-file-earmark-text me-1" /> View {viewOnly ? "" : "currently "}uploaded JD
+          </span>
+        )}
+        {jdDoc && !jdDocUrl && (
+          <small className="text-muted d-block mt-1">New file selected: {jdDoc.name}</small>
+        )}
+      </div>
+
+      <div className="mb-3" ref={(el) => (fieldRefs.current.qualificationGroups = el)}>
+        <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+          <label className="form-label mb-0">
+            Education &amp; certifications <span className="text-danger">*</span>
+          </label>
+          <small className="text-muted">Candidate must match any one group below.</small>
+        </div>
+        {(form.qualificationGroups || []).map((group, gi) => (
+          <div key={gi} className="border rounded p-3 mb-3" style={{ background: "var(--bs-gray-100, #f8f9fa)" }}>
+            <div className="d-flex align-items-center justify-content-between mb-2">
+              <strong className="fs-13 text-uppercase" style={{ letterSpacing: "0.04em", color: "var(--primary, #1b5e3b)" }}>
+                Group {gi + 1}
+              </strong>
+              {!viewOnly && (form.qualificationGroups || []).length > 1 && (
+                <button
+                  type="button"
+                  className="btn btn-link btn-sm text-danger p-0"
+                  title="Remove group"
+                  onClick={() => updateGroups((groups) => groups.filter((_, i) => i !== gi))}
+                >
+                  <i className="bi bi-trash" /> Remove group
+                </button>
+              )}
+            </div>
+
+            {(group.educations || []).map((edu, ei) => {
+              const eduId = edu.educationQualificationId || "";
+              const specOptions = specsByEducation[eduId] || [];
+              return (
+                <div key={ei} className="border rounded p-2 mb-2" style={{ background: "#fff" }}>
+                  <div className="row g-2 align-items-end">
+                    <div className="col-md-4">
+                      <label className="form-label fs-13">Education</label>
+                      <select
+                        className="form-select form-select-sm"
+                        value={eduId}
+                        disabled={viewOnly}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          updateGroups((groups) => groups.map((g, i) => {
+                            if (i !== gi) return g;
+                            const educations = g.educations.map((row, j) => (
+                              j === ei
+                                ? { educationQualificationId: v, specializationIds: [], certificationIds: row.certificationIds || [] }
+                                : row
+                            ));
+                            return { ...g, educations };
+                          }));
+                        }}
+                      >
+                        <option value="">Select education</option>
+                        {educationQualifications.map((eq) => (
+                          <option key={eq.id} value={eq.id}>{eq.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-md-4">
+                      <label className="form-label fs-13">Specializations</label>
+                      <MultiCheckSelect
+                        options={specOptions}
+                        value={edu.specializationIds || []}
+                        disabled={viewOnly || !eduId}
+                        placeholder={eduId ? "Select specializations" : "Select education first"}
+                        emptyHint="No specializations for this education"
+                        onChange={(ids) => updateGroups((groups) => groups.map((g, i) => {
+                          if (i !== gi) return g;
+                          const educations = g.educations.map((row, j) => (
+                            j === ei ? { ...row, specializationIds: ids } : row
+                          ));
+                          return { ...g, educations };
+                        }))}
+                      />
+                    </div>
+                    <div className="col-md-3">
+                      <label className="form-label fs-13">Certification(s)</label>
+                      <MultiCheckSelect
+                        options={certifications}
+                        value={edu.certificationIds || []}
+                        disabled={viewOnly}
+                        placeholder="Select certifications"
+                        emptyHint="No certifications in master"
+                        onChange={(ids) => updateGroups((groups) => groups.map((g, i) => {
+                          if (i !== gi) return g;
+                          const educations = g.educations.map((row, j) => (
+                            j === ei ? { ...row, certificationIds: ids } : row
+                          ));
+                          return { ...g, educations };
+                        }))}
+                      />
+                    </div>
+                    <div className="col-md-1">
+                      {!viewOnly && (group.educations || []).length > 1 && (
+                        <button
+                          type="button"
+                          className="btn btn-outline-secondary btn-sm w-100"
+                          title="Remove education row"
+                          onClick={() => updateGroups((groups) => groups.map((g, i) => {
+                            if (i !== gi) return g;
+                            return { ...g, educations: g.educations.filter((_, j) => j !== ei) };
+                          }))}
+                        >
+                          <i className="bi bi-x-lg" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+
+            {!viewOnly && (
+              <button
+                type="button"
+                className="btn btn-outline-primary btn-sm mb-2"
+                onClick={() => updateGroups((groups) => groups.map((g, i) => (
+                  i === gi
+                    ? { ...g, educations: [...(g.educations || []), emptyEducationRow()] }
+                    : g
+                )))}
+              >
+                <i className="bi bi-plus-lg me-1" /> Add education
+              </button>
+            )}
+
+            {gi < (form.qualificationGroups || []).length - 1 && (
+              <div className="text-center text-muted fw-semibold mt-3 mb-0" style={{ letterSpacing: "0.08em" }}>
+                — OR —
+              </div>
+            )}
+          </div>
+        ))}
+
+        {!viewOnly && (
+          <button
+            type="button"
+            className="btn btn-outline-secondary btn-sm"
+            onClick={() => updateGroups((groups) => [...groups, emptyQualificationGroup()])}
+          >
+            <i className="bi bi-plus-lg me-1" /> Add group
+          </button>
+        )}
+        <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.qualificationGroups || ""}</div>
+      </div>
+
+      <div className="row">
+        <div className="col-md-6 mb-3" ref={(el) => (fieldRefs.current.minExperienceYears = el)}>
+          <label className="form-label">Minimum Experience (years)</label>
+          <input
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={2}
+            className={`form-control ${errors.minExperienceYears ? "is-invalid" : ""}`}
+            placeholder="e.g. 2"
+            value={form.minExperienceYears}
+            onChange={(e) => setField("minExperienceYears", sanitizeExperienceDigits(e.target.value))}
+          />
+          <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.minExperienceYears || ""}</div>
+        </div>
+        <div className="col-md-6 mb-3" ref={(el) => (fieldRefs.current.maxExperienceYears = el)}>
+          <label className="form-label">Maximum Experience (years)</label>
+          <input
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={2}
+            className={`form-control ${errors.maxExperienceYears ? "is-invalid" : ""}`}
+            placeholder="e.g. 5"
+            value={form.maxExperienceYears}
+            onChange={(e) => setField("maxExperienceYears", sanitizeExperienceDigits(e.target.value))}
+          />
+          <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.maxExperienceYears || ""}</div>
         </div>
       </div>
 
       <div className="row">
-        <div className="col-md-6 mb-3" ref={(el) => (fieldRefs.current.experienceYears = el)}>
-          <label className="form-label">Experience Required (years) <span className="text-danger">*</span></label>
-          <select className={`form-select ${errors.experienceYears ? "is-invalid" : ""}`} value={form.experienceYears} onChange={(e) => setField("experienceYears", e.target.value)}>
-            <option value="">Select</option>
-            {EXPERIENCE_YEARS.map((y) => <option key={y} value={y}>{y} {y === 1 ? "year" : "years"}</option>)}
-          </select>
-          <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.experienceYears || ""}</div>
+        <div className="col-md-6 mb-3" ref={(el) => (fieldRefs.current.minCtc = el)}>
+          <label className="form-label">Minimum CTC (INR)</label>
+          <input
+            type="number"
+            min={0}
+            step="1"
+            className={`form-control ${errors.minCtc ? "is-invalid" : ""}`}
+            placeholder="e.g. 500000"
+            value={form.minCtc}
+            onChange={(e) => setField("minCtc", e.target.value)}
+          />
+          <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.minCtc || ""}</div>
         </div>
-        <div className="col-md-6 mb-3">
-          <label className="form-label">Certifications (optional)</label>
-          <select
-            className="form-select"
-            value={form.certificationId}
-            onChange={(e) => setForm({ ...form, certificationId: e.target.value })}
-          >
-            <option value="">Select</option>
-            {certifications.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+        <div className="col-md-6 mb-3" ref={(el) => (fieldRefs.current.maxCtc = el)}>
+          <label className="form-label">Maximum CTC (INR)</label>
+          <input
+            type="number"
+            min={0}
+            step="1"
+            className={`form-control ${errors.maxCtc ? "is-invalid" : ""}`}
+            placeholder="e.g. 800000"
+            value={form.maxCtc}
+            onChange={(e) => setField("maxCtc", e.target.value)}
+          />
+          <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.maxCtc || ""}</div>
         </div>
       </div>
 
       <div className="row align-items-end">
+        <div className="col-md-4 mb-3" ref={(el) => (fieldRefs.current.hiringType = el)}>
+          <label className="form-label">Hiring type <span className="text-danger">*</span></label>
+          <select
+            className={`form-select ${errors.hiringType ? "is-invalid" : ""}`}
+            value={form.hiringType}
+            onChange={(e) => setField("hiringType", e.target.value)}
+          >
+            <option value="">Select</option>
+            <option value="NEW_POSITION">New position</option>
+            <option value="REPLACEMENT">Replacement</option>
+          </select>
+          <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.hiringType || ""}</div>
+        </div>
         <div className="col-md-4 mb-3" ref={(el) => (fieldRefs.current.employmentType = el)}>
           <label className="form-label">Employment Type <span className="text-danger">*</span></label>
           <select
@@ -532,7 +878,7 @@ const AddPosition = () => {
       <h6>Approval</h6>
       <div className="row">
         <div className="col-md-6 mb-3" ref={(el) => (fieldRefs.current.approvedById = el)}>
-          <label className="form-label">Approved By <span className="text-danger">*</span></label>
+          <label className="form-label">Approved By</label>
           <select className={`form-select ${errors.approvedById ? "is-invalid" : ""}`} value={form.approvedById} onChange={(e) => setField("approvedById", e.target.value)}>
             <option value="">Select</option>
             {approvedByRoles.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -540,14 +886,23 @@ const AddPosition = () => {
           <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.approvedById || ""}</div>
         </div>
         <div className="col-md-6 mb-3" ref={(el) => (fieldRefs.current.approvedOn = el)}>
-          <label className="form-label">Approved On <span className="text-danger">*</span></label>
-          <DateInput value={form.approvedOn} max={todayStr()} disabled={viewOnly} onChange={(v) => setField("approvedOn", v)} />
+          <label className="form-label">Approved On</label>
+          <div className="d-flex align-items-center gap-2">
+            <div className="flex-grow-1">
+              <DateInput value={form.approvedOn} max={todayStr()} disabled={viewOnly} onChange={(v) => setField("approvedOn", v)} />
+            </div>
+            {!viewOnly && form.approvedOn && (
+              <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setField("approvedOn", "")}>
+                Clear
+              </button>
+            )}
+          </div>
           <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.approvedOn || ""}</div>
         </div>
       </div>
       {isApprovedByOthers && (
         <div className="mb-3" ref={(el) => (fieldRefs.current.approvedByOtherText = el)}>
-          <label className="form-label">Approver's Name <span className="text-danger">*</span></label>
+          <label className="form-label">Approver&apos;s Name <span className="text-danger">*</span></label>
           <input
             className={`form-control ${errors.approvedByOtherText ? "is-invalid" : ""}`}
             placeholder="Enter approver's name"
@@ -560,27 +915,54 @@ const AddPosition = () => {
       </fieldset>
 
       <div className="mb-3" ref={(el) => (fieldRefs.current.approvalDoc = el)}>
-        <label className="form-label d-block">Upload Approval Email/Document <span className="text-danger">*</span></label>
+        <label className="form-label d-block">Upload Approval Email/Document</label>
         {!viewOnly && (
           <>
-            <input
-              type="file"
-              className={`form-control ${errors.approvalDoc ? "is-invalid" : ""}`}
-              accept=".pdf,.docx,.png,.jpg,.jpeg"
-              onChange={handleApprovalDocChange}
-            />
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              <input
+                ref={approvalDocInputRef}
+                type="file"
+                className={`form-control ${errors.approvalDoc ? "is-invalid" : ""}`}
+                style={{ maxWidth: 420 }}
+                accept=".pdf,.docx,.png,.jpg,.jpeg"
+                onChange={(e) => handleDocChange(e, {
+                  setFile: setApprovalDoc,
+                  setUrl: setApprovalDocUrl,
+                  setClear: setClearApprovalDoc,
+                  errorKey: "approvalDoc",
+                  label: "Approval document",
+                })}
+              />
+              {(approvalDoc || approvalDocUrl) && (
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary btn-sm"
+                  onClick={() => clearDoc({
+                    inputRef: approvalDocInputRef,
+                    setFile: setApprovalDoc,
+                    setUrl: setApprovalDocUrl,
+                    setClear: setClearApprovalDoc,
+                  })}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
             <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.approvalDoc || ""}</div>
             <small className="text-muted d-block">Scanned copy, email attachment, or screenshot of management approval.</small>
           </>
         )}
-        {editingPosition?.approvalDocUrl && (
+        {approvalDocUrl && (
           <button
             type="button"
             className="btn btn-link p-0 mt-1"
-            onClick={() => filePreview.openFile(editingPosition.approvalDocUrl, "Approval Document")}
+            onClick={() => filePreview.openFile(approvalDocUrl, "Approval Document")}
           >
             <i className="bi bi-file-earmark-text me-1" /> View {viewOnly ? "" : "currently "}uploaded document
           </button>
+        )}
+        {approvalDoc && !approvalDocUrl && (
+          <small className="text-muted d-block mt-1">New file selected: {approvalDoc.name}</small>
         )}
       </div>
 
@@ -598,7 +980,7 @@ const AddPosition = () => {
       {autofillPrompt && (
         <ConfirmModal
           title="Apply Position Master Defaults?"
-          message="This position title has default Roles & Responsibilities / Experience set up in the Position Master. Apply them here? You can still edit them afterwards."
+          message="This position title has default Roles & Responsibilities / Experience / JD document set up in the Position Master. Apply them here? Only fields that have master values (including min/max experience and JD) will replace your current entries."
           confirmLabel="Use Defaults"
           cancelLabel="Keep My Entries"
           onConfirm={applyAutofill}

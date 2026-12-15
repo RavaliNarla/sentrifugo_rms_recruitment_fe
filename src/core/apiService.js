@@ -50,3 +50,10 @@ export const recruiterMultipartApi = attachAuthInterceptor(
     headers: { "Content-Type": "multipart/form-data" },
   })
 );
+
+export const masterMultipartApi = attachAuthInterceptor(
+  axios.create({
+    baseURL: process.env.REACT_APP_MASTER_API_URL,
+    headers: { "Content-Type": "multipart/form-data" },
+  })
+);

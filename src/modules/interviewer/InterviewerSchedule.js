@@ -324,6 +324,7 @@ const InterviewerSchedule = () => {
                   <tr>
                     <th>Candidate</th>
                     <th>Round</th>
+                    <th>Mode</th>
                     <th>Date</th>
                     <th>Time</th>
                     <th>Status</th>
@@ -342,6 +343,26 @@ const InterviewerSchedule = () => {
                       <tr key={r.candidateId}>
                         <td>{r.candidateName}</td>
                         <td>{r.roundName ? `${r.round != null ? r.round : 1} (${r.roundName})` : (r.round != null ? r.round : 1)}</td>
+                        <td>
+                          {(() => {
+                            const m = String(r.interviewMode || "").toUpperCase();
+                            if (m === "OFFLINE") {
+                              return <span title="Offline (in person)"><i className="bi bi-geo-alt me-1" />Offline</span>;
+                            }
+                            if (m === "ANY") {
+                              return (
+                                <span title={r.meetingLink || "Any (online or in person)"}>
+                                  <i
+                                    className="bi bi-arrow-repeat me-1"
+                                    style={{ WebkitTextStroke: "0.20px currentColor", paintOrder: "stroke fill" }}
+                                  />
+                                  Any
+                                </span>
+                              );
+                            }
+                            return <span title={r.meetingLink || "Online"}><i className="bi bi-camera-video me-1" />Online</span>;
+                          })()}
+                        </td>
                         <td>{formatDate(r.interviewDate)}</td>
                         <td>{formatTime12(r.startTime)} - {formatTime12(r.endTime)}</td>
                         <td><span className="badge bg-secondary">{r.applicationStatus}</span></td>

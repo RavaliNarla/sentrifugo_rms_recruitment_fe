@@ -14,6 +14,9 @@ const isCorporateName = (name) =>
   !!name && String(name).toUpperCase().includes("CORPORATE");
 
 const DURATIONS = [15, 20, 30, 45, 60];
+const MODE_ONLINE = "ONLINE";
+const MODE_OFFLINE = "OFFLINE";
+const MODE_ANY = "ANY";
 
 const toMinutes = (time) => {
   if (!time || typeof time !== "string") return NaN;
@@ -30,17 +33,82 @@ const overlaps = (aStart, aEnd, bStart, bEnd) => aStart < bEnd && bStart < aEnd;
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const toApiTime = (t) => (t && t.length === 5 ? `${t}:00` : t);
 const newId = (prefix) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-const makeDay = () => ({ id: newId("day"), panelId: "", date: "", start: "09:00", end: "17:00", duration: 30, breaks: [] });
-const autoSlotsFor = (day) => generateSlotsSkippingBreaks(day.start, day.end, day.duration, 500, day.breaks);
 const hhmm = (t) => (t ? String(t).slice(0, 5) : "");
 const allSame = (list, key) => list.length > 0 && list.every((c) => c[key] && c[key] === list[0][key]);
+const normalizeMode = (m) => {
+  const v = String(m || "").toUpperCase();
+  if (v === MODE_OFFLINE) return MODE_OFFLINE;
+  if (v === MODE_ANY) return MODE_ANY;
+  return MODE_ONLINE;
+};
+const modeLabel = (m) => {
+  const v = normalizeMode(m);
+  if (v === MODE_OFFLINE) return "Offline";
+  if (v === MODE_ANY) return "Any";
+  return "Online";
+};
+const makeDay = (mode = MODE_ONLINE) => ({
+  id: newId("day"),
+  panelId: "",
+  date: "",
+  start: "09:00",
+  end: "17:00",
+  duration: 30,
+  breaks: [],
+  mode: normalizeMode(mode),
+});
+const autoSlotsFor = (day) => generateSlotsSkippingBreaks(day.start, day.end, day.duration, 500, day.breaks);
+
+/**
+ * Interview mode control.
+ * page: icon + label (Online / Offline / Any)
+ * compact (day / candidate): icons only, smaller buttons
+ */
+const ModeToggle = ({ value, onChange, variant = "page" }) => {
+  const mode = normalizeMode(value);
+  const iconsOnly = variant !== "page";
+  const options = [
+    { id: MODE_ONLINE, icon: "bi-camera-video", label: "Online", title: "Online — Teams join link + location in invite" },
+    { id: MODE_OFFLINE, icon: "bi-geo-alt", label: "Offline", title: "Offline — location only, no Teams link" },
+    // bi-arrow-repeat is stroke-thin vs camera/geo — thicken so weight matches.
+    { id: MODE_ANY, icon: "bi-arrow-repeat", label: "Any", title: "Any — candidate may attend online or in person (link + location)", thicken: true },
+  ];
+  return (
+    <div className={`btn-group ${iconsOnly ? "btn-group-sm" : ""}`} role="group" aria-label="Interview mode">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          className={`btn ${iconsOnly ? "btn-sm px-2 py-1" : "btn-sm"} ${mode === o.id ? "btn-primary" : "btn-outline-secondary"}`}
+          title={o.title}
+          aria-label={o.label}
+          onClick={() => onChange(o.id)}
+          style={iconsOnly ? { lineHeight: 1, fontSize: "0.8rem" } : undefined}
+        >
+          <i
+            className={`bi ${o.icon}${iconsOnly ? "" : " me-1"}`}
+            style={{
+              ...(iconsOnly ? { fontSize: "0.85rem" } : null),
+              ...(o.thicken ? {
+                WebkitTextStroke: "0.20px currentColor",
+                paintOrder: "stroke fill",
+                fontSize: iconsOnly ? "0.9rem" : "1em",
+              } : null),
+            }}
+          />
+          {!iconsOnly && o.label}
+        </button>
+      ))}
+    </div>
+  );
+};
 
 /**
  * Reschedule: start Day 1 from the candidates' current schedule - panel and date only when all
  * candidates share them (and the date is not past), window = earliest start to latest end.
  */
 const makeRescheduleDay = (list) => {
-  const day = makeDay();
+  const day = makeDay(allSame(list, "interviewMode") ? normalizeMode(list[0].interviewMode) : MODE_ONLINE);
   if (allSame(list, "panelId")) day.panelId = list[0].panelId;
   if (allSame(list, "interviewDate") && list[0].interviewDate >= todayStr()) day.date = list[0].interviewDate;
   const starts = list.map((c) => hhmm(c.startTime)).filter(Boolean).sort();
@@ -77,7 +145,12 @@ const ScheduleInterviewPage = () => {
   const verb = isReschedule ? "Reschedule" : "Schedule";
 
   // Starting values - the page counts as unchanged (no discard prompt) until they are edited.
-  const [initialDay] = useState(() => (isReschedule ? makeRescheduleDay(candidates) : makeDay()));
+  const [initialPageMode] = useState(() => (
+    isReschedule && allSame(candidates, "interviewMode")
+      ? normalizeMode(candidates[0].interviewMode)
+      : MODE_ONLINE
+  ));
+  const [initialDay] = useState(() => (isReschedule ? makeRescheduleDay(candidates) : makeDay(initialPageMode)));
   const [initialRoundName] = useState(() => (isReschedule && allSame(candidates, "roundName") ? candidates[0].roundName : ""));
 
   const [panels, setPanels] = useState([]);
@@ -85,6 +158,7 @@ const ScheduleInterviewPage = () => {
   const [jobLocation, setJobLocation] = useState({ id: null, name: "" });
   const [corporateLocation, setCorporateLocation] = useState({ id: null, name: "Corporate Office" });
   const [interviewLocationId, setInterviewLocationId] = useState("");
+  const [pageMode, setPageMode] = useState(initialPageMode);
   const [days, setDays] = useState(() => [initialDay]);
   const [roundName, setRoundName] = useState(initialRoundName);
 
@@ -136,14 +210,17 @@ const ScheduleInterviewPage = () => {
   }, [returnTo]);
 
   // Auto-fill: keep manual placements, then fill remaining candidates into free slots
-  // on Day 1 first, then Day 2, and so on.
+  // on Day 1 first, then Day 2, and so on. New placements inherit that day's mode.
   useEffect(() => {
     setAssign((prev) => {
       const dayIds = new Set(days.map((d) => d.id));
+      const dayModeById = Object.fromEntries(days.map((d) => [d.id, normalizeMode(d.mode)]));
       const next = {};
       candidates.forEach((c) => {
         const a = prev[c.id];
-        if (a?.manual && dayIds.has(a.dayId)) next[c.id] = a;
+        if (a?.manual && dayIds.has(a.dayId)) {
+          next[c.id] = { ...a, mode: normalizeMode(a.mode || dayModeById[a.dayId] || pageMode) };
+        }
       });
       const queues = days.map((d) => {
         const taken = Object.values(next)
@@ -151,37 +228,77 @@ const ScheduleInterviewPage = () => {
           .map((a) => [toMinutes(a.start), toMinutes(a.end)]);
         return {
           dayId: d.id,
+          mode: normalizeMode(d.mode),
           slots: autoSlotsFor(d).filter((s) => !taken.some(([ts, te]) => overlaps(toMinutes(s.start), toMinutes(s.end), ts, te))),
         };
       });
       let q = 0;
       candidates.forEach((c) => {
         if (next[c.id]) return;
+        // Reschedule first paint: prefer prior candidate mode until a day is assigned.
+        const priorMode = normalizeMode(c.interviewMode || pageMode);
         while (q < queues.length && queues[q].slots.length === 0) q += 1;
         if (q < queues.length) {
           const slot = queues[q].slots.shift();
-          next[c.id] = { dayId: queues[q].dayId, start: slot.start, end: slot.end, manual: false };
+          next[c.id] = {
+            dayId: queues[q].dayId,
+            start: slot.start,
+            end: slot.end,
+            manual: false,
+            mode: queues[q].mode || priorMode,
+          };
         } else {
-          next[c.id] = { dayId: "", start: "", end: "", manual: false };
+          next[c.id] = { dayId: "", start: "", end: "", manual: false, mode: priorMode };
         }
       });
       return next;
     });
-  }, [days, candidates]);
+  }, [days, candidates, pageMode]);
 
   const dayIndex = (dayId) => days.findIndex((d) => d.id === dayId);
   const dayLabel = (dayId) => (dayIndex(dayId) >= 0 ? `Day ${dayIndex(dayId) + 1}` : "—");
 
+  const applyPageMode = (mode) => {
+    const m = normalizeMode(mode);
+    setPageMode(m);
+    setDays((prev) => prev.map((d) => ({ ...d, mode: m })));
+    setAssign((prev) => {
+      const next = { ...prev };
+      candidates.forEach((c) => {
+        next[c.id] = { ...(next[c.id] || { dayId: "", start: "", end: "", manual: false }), mode: m };
+      });
+      return next;
+    });
+  };
+
   const updateDay = (dayId, patch) => {
     setDays((prev) => prev.map((d) => (d.id === dayId ? { ...d, ...patch } : d)));
+    if (patch.mode != null) {
+      const m = normalizeMode(patch.mode);
+      setAssign((prev) => {
+        const next = { ...prev };
+        candidates.forEach((c) => {
+          if (next[c.id]?.dayId === dayId) {
+            next[c.id] = { ...next[c.id], mode: m };
+          }
+        });
+        return next;
+      });
+    }
     setErrors((prev) => {
       const next = { ...prev };
       Object.keys(patch).forEach((k) => delete next[`${dayId}.${k}`]);
       return next;
     });
   };
-  const addDay = () => setDays((prev) => [...prev, makeDay()]);
+  const addDay = () => setDays((prev) => [...prev, makeDay(pageMode)]);
   const removeDay = (dayId) => setDays((prev) => prev.filter((d) => d.id !== dayId));
+  const setCandidateMode = (candidateId, mode) => {
+    setAssign((prev) => ({
+      ...prev,
+      [candidateId]: { ...(prev[candidateId] || { dayId: "", start: "", end: "", manual: false }), mode: normalizeMode(mode) },
+    }));
+  };
   const addBreak = (day) => updateDay(day.id, { breaks: [...day.breaks, { id: newId("brk"), start: "", end: "" }] });
   const updateBreak = (day, breakId, field, value) =>
     updateDay(day.id, { breaks: day.breaks.map((b) => (b.id === breakId ? { ...b, [field]: value } : b)) });
@@ -234,9 +351,11 @@ const ScheduleInterviewPage = () => {
 
   const assignedCount = (dayId) => candidates.filter((c) => assign[c.id]?.dayId === dayId && assign[c.id]?.start).length;
   const totalCapacity = days.reduce((sum, d) => sum + autoSlotsFor(d).length, 0);
-  const isDirty = roundName.trim() !== (initialRoundName || "").trim() || days.length > 1
-    || days.some((d) => ["panelId", "date", "start", "end", "duration"].some((k) => d[k] !== initialDay[k]) || d.breaks.length)
-    || Object.values(assign).some((a) => a?.manual);
+  const isDirty = roundName.trim() !== (initialRoundName || "").trim()
+    || pageMode !== initialPageMode
+    || days.length > 1
+    || days.some((d) => ["panelId", "date", "start", "end", "duration", "mode"].some((k) => d[k] !== initialDay[k]) || d.breaks.length)
+    || Object.values(assign).some((a) => a?.manual || (a?.mode && a.mode !== initialPageMode));
 
   const requestClose = () => {
     if (isDirty && !saving) setConfirmDiscard(true);
@@ -255,7 +374,17 @@ const ScheduleInterviewPage = () => {
 
   const moveToDay = (candidateId, dayId) => {
     const slot = firstFreeSlot(dayId, candidateId);
-    setAssign((prev) => ({ ...prev, [candidateId]: { dayId, start: slot?.start || "", end: slot?.end || "", manual: true } }));
+    const day = days.find((d) => d.id === dayId);
+    setAssign((prev) => ({
+      ...prev,
+      [candidateId]: {
+        dayId,
+        start: slot?.start || "",
+        end: slot?.end || "",
+        manual: true,
+        mode: normalizeMode(day?.mode || prev[candidateId]?.mode || pageMode),
+      },
+    }));
     if (editingId === candidateId) setEditingId(null);
   };
 
@@ -348,6 +477,7 @@ const ScheduleInterviewPage = () => {
               candidateId: c.id,
               startTime: toApiTime(assign[c.id].start),
               endTime: toApiTime(assign[c.id].end),
+              interviewMode: normalizeMode(assign[c.id]?.mode || day.mode || pageMode),
             })),
           };
         }),
@@ -434,6 +564,10 @@ const ScheduleInterviewPage = () => {
               <span className="fw-semibold text-body">{candidates.length}</span> candidate(s) ·{" "}
               <span className="fw-semibold text-body">{totalCapacity}</span> slot(s) available across {days.length} day(s)
             </div>
+            <div className="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+              <span className="text-muted small">Interview mode</span>
+              <ModeToggle value={pageMode} onChange={applyPageMode} variant="page" />
+            </div>
             <button type="button" className="btn btn-sm btn-outline-primary" onClick={addDay}>
               <i className="bi bi-calendar-plus me-1" />Add another day
             </button>
@@ -452,19 +586,22 @@ const ScheduleInterviewPage = () => {
           return (
             <div className="col-lg-6" key={day.id}>
               <div className={`app-card h-100 ${err(day.id, "day") ? "border border-danger" : ""}`}>
-                <div className="d-flex justify-content-between align-items-center mb-3">
-                  <div className="d-flex align-items-center gap-2">
+                <div className="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
+                  <div className="d-flex align-items-center gap-2 flex-wrap">
                     <span style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--tb-title)" }}>Day {i + 1}</span>
                     {day.date && <span className="text-muted small">{formatDate(day.date)}</span>}
                     <span className={`badge rounded-pill ${assigned > capacity ? "text-bg-danger" : "text-bg-light border"}`}>
                       {assigned} / {capacity} slots used
                     </span>
                   </div>
-                  {days.length > 1 && (
-                    <button type="button" className="btn btn-sm btn-outline-danger" title="Remove this day" onClick={() => removeDay(day.id)}>
-                      <i className="bi bi-trash" />
-                    </button>
-                  )}
+                  <div className="d-flex align-items-center gap-2">
+                    <ModeToggle value={day.mode || pageMode} onChange={(m) => updateDay(day.id, { mode: m })} variant="compact" />
+                    {days.length > 1 && (
+                      <button type="button" className="btn btn-sm btn-outline-danger" title="Remove this day" onClick={() => removeDay(day.id)}>
+                        <i className="bi bi-trash" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="row g-2">
@@ -561,12 +698,13 @@ const ScheduleInterviewPage = () => {
           <table className="table table-hover align-middle mb-0">
             <thead style={{ position: "sticky", top: 0, zIndex: 1 }}>
               <tr className="text-muted fs-13">
-                <th style={{ width: 50 }}>#</th>
+                <th style={{ width: 40 }}>#</th>
                 <th>Candidate</th>
-                {isReschedule && <th style={{ width: 280 }}>Current slot</th>}
-                <th style={{ width: 230 }}>Day</th>
-                <th style={{ width: 240 }}>Slot</th>
-                <th style={{ width: 100 }} className="text-end">Actions</th>
+                {isReschedule && <th style={{ width: 220 }}>Current slot</th>}
+                <th style={{ width: 120 }}>Mode</th>
+                <th style={{ width: 200 }}>Day</th>
+                <th style={{ width: 200 }}>Slot</th>
+                <th style={{ width: 90 }} className="text-end">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -588,10 +726,20 @@ const ScheduleInterviewPage = () => {
                           <>
                             <div className="text-nowrap">{formatDate(c.interviewDate)} · {formatTime12(hhmm(c.startTime))} – {formatTime12(hhmm(c.endTime))}</div>
                             {c.panelName && <div className="text-muted">{c.panelName}</div>}
+                            {c.interviewMode && (
+                              <div className="text-muted">{modeLabel(c.interviewMode)}</div>
+                            )}
                           </>
                         ) : <span className="text-muted">—</span>}
                       </td>
                     )}
+                    <td>
+                      <ModeToggle
+                        value={a.mode || day?.mode || pageMode}
+                        onChange={(m) => setCandidateMode(c.id, m)}
+                        variant="compact"
+                      />
+                    </td>
                     <td>
                       <select className="form-select form-select-sm" value={a.dayId || ""} onChange={(e) => moveToDay(c.id, e.target.value)}>
                         {!a.dayId && <option value="">Unassigned</option>}

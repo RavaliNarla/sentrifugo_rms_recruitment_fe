@@ -2,14 +2,25 @@ import React, { useEffect, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import masterApiService from "../../core/masterApiService";
 import Pagination from "../../shared/Pagination";
+import PdfViewerModal from "../../shared/PdfViewerModal";
+import { useFilePreview } from "../../shared/useFilePreview";
 
-const EXPERIENCE_YEARS = Array.from({ length: 31 }, (_, i) => i);
+const DOC_EXTENSIONS = [".png", ".jpg", ".jpeg", ".docx", ".pdf"];
 
 const EMPTY_FORM = {
   name: "",
   departmentId: "",
   jobDescription: "",
   minimumExperienceYears: "",
+  maximumExperienceYears: "",
+};
+
+/** Empty or 1–2 digit years (aligned with Add Position). */
+const sanitizeExperienceDigits = (raw) => String(raw ?? "").replace(/\D/g, "").slice(0, 2);
+
+const getFileExtension = (fileName) => {
+  const idx = fileName.lastIndexOf(".");
+  return idx === -1 ? "" : fileName.slice(idx).toLowerCase();
 };
 
 const PositionTitlesPage = () => {
@@ -24,10 +35,15 @@ const PositionTitlesPage = () => {
   const [editing, setEditing] = useState(null);
   const [viewOnly, setViewOnly] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [jdDoc, setJdDoc] = useState(null);
+  const [jdDocUrl, setJdDocUrl] = useState(null);
+  const [clearJdDoc, setClearJdDoc] = useState(false);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [searchText, setSearchText] = useState("");
   const submittingRef = useRef(false);
+  const jdDocInputRef = useRef(null);
+  const filePreview = useFilePreview();
 
   const setField = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -81,8 +97,14 @@ const PositionTitlesPage = () => {
       departmentId: item.departmentId || "",
       jobDescription: item.jobDescription || "",
       minimumExperienceYears:
-        item.minimumExperienceYears == null ? "" : String(item.minimumExperienceYears),
+        item.minimumExperienceYears == null ? "" : sanitizeExperienceDigits(String(item.minimumExperienceYears)),
+      maximumExperienceYears:
+        item.maximumExperienceYears == null ? "" : sanitizeExperienceDigits(String(item.maximumExperienceYears)),
     });
+    setJdDoc(null);
+    setJdDocUrl(item.jdDocUrl || null);
+    setClearJdDoc(false);
+    if (jdDocInputRef.current) jdDocInputRef.current.value = "";
     setErrors({});
     setShowModal(true);
   };
@@ -95,8 +117,42 @@ const PositionTitlesPage = () => {
   const validate = () => {
     const next = {};
     if (!form.name.trim()) next.name = "Position Title is required";
+    if (form.minimumExperienceYears !== "" && !/^\d{1,2}$/.test(form.minimumExperienceYears)) {
+      next.minimumExperienceYears = "Enter 1–2 digits, or leave blank";
+    }
+    if (form.maximumExperienceYears !== "" && !/^\d{1,2}$/.test(form.maximumExperienceYears)) {
+      next.maximumExperienceYears = "Enter 1–2 digits, or leave blank";
+    }
+    if (!next.minimumExperienceYears && !next.maximumExperienceYears
+        && form.minimumExperienceYears !== "" && form.maximumExperienceYears !== ""
+        && Number(form.maximumExperienceYears) < Number(form.minimumExperienceYears)) {
+      next.maximumExperienceYears = "Maximum experience cannot be less than minimum";
+    }
     setErrors(next);
     return Object.keys(next).length === 0;
+  };
+
+  const handleJdChange = (e) => {
+    const file = e.target.files[0];
+    setErrors((prev) => (prev.jdDoc ? { ...prev, jdDoc: undefined } : prev));
+    if (file && !DOC_EXTENSIONS.includes(getFileExtension(file.name))) {
+      setErrors((prev) => ({ ...prev, jdDoc: "JD document must be a PNG, JPEG, DOCX or PDF file" }));
+      e.target.value = "";
+      setJdDoc(null);
+      return;
+    }
+    setJdDoc(file || null);
+    if (file) {
+      setClearJdDoc(false);
+      setJdDocUrl(null);
+    }
+  };
+
+  const clearJd = () => {
+    setJdDoc(null);
+    setJdDocUrl(null);
+    setClearJdDoc(true);
+    if (jdDocInputRef.current) jdDocInputRef.current.value = "";
   };
 
   const handleSave = async () => {
@@ -108,11 +164,19 @@ const PositionTitlesPage = () => {
       jobDescription: form.jobDescription || null,
       minimumExperienceYears:
         form.minimumExperienceYears === "" ? null : Number(form.minimumExperienceYears),
+      maximumExperienceYears:
+        form.maximumExperienceYears === "" ? null : Number(form.maximumExperienceYears),
+      clearJdDoc: clearJdDoc && !jdDoc,
     };
+    const formData = new FormData();
+    formData.append("title", JSON.stringify(payload));
+    if (jdDoc) {
+      formData.append("jdDoc", jdDoc);
+    }
     submittingRef.current = true;
     setSaving(true);
     try {
-      await masterApiService.updatePositionTitle(editing.id, payload);
+      await masterApiService.updatePositionTitle(editing.id, formData);
       toast.success("Position title updated successfully");
       setShowModal(false);
       loadData(searchText, page, size);
@@ -155,6 +219,7 @@ const PositionTitlesPage = () => {
               <th>Department</th>
               <th>Position Title</th>
               <th>Roles & Responsibilities</th>
+              <th>JD</th>
               <th style={{ width: 140 }}>Actions</th>
             </tr>
           </thead>
@@ -170,6 +235,20 @@ const PositionTitlesPage = () => {
                   </div>
                 </td>
                 <td>
+                  {item.jdDocUrl ? (
+                    <button
+                      type="button"
+                      className="btn btn-link p-0"
+                      title="View JD"
+                      onClick={() => filePreview.openFile(item.jdDocUrl, "Job Description")}
+                    >
+                      <i className="bi bi-file-earmark-text" />
+                    </button>
+                  ) : (
+                    "—"
+                  )}
+                </td>
+                <td>
                   <button className="icon-btn-circle me-2" title="View" onClick={() => openView(item)}>
                     <i className="bi bi-eye" />
                   </button>
@@ -181,7 +260,7 @@ const PositionTitlesPage = () => {
             ))}
             {items.length === 0 && (
               <tr>
-                <td colSpan={5} className="text-center text-muted py-4">
+                <td colSpan={6} className="text-center text-muted py-4">
                   No records found
                 </td>
               </tr>
@@ -231,18 +310,35 @@ const PositionTitlesPage = () => {
                     </div>
                   </div>
 
-                  <div className="mb-3">
-                    <label className="form-label">Minimum Experience (years)</label>
-                    <select
-                      className="form-select"
-                      value={form.minimumExperienceYears}
-                      onChange={(e) => setForm({ ...form, minimumExperienceYears: e.target.value })}
-                    >
-                      <option value="">None</option>
-                      {EXPERIENCE_YEARS.map((y) => (
-                        <option key={y} value={y}>{y} {y === 1 ? "year" : "years"}</option>
-                      ))}
-                    </select>
+                  <div className="row">
+                    <div className="col-md-6 mb-3">
+                      <label className="form-label">Minimum Experience (years)</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        maxLength={2}
+                        className={`form-control ${errors.minimumExperienceYears ? "is-invalid" : ""}`}
+                        placeholder="e.g. 2"
+                        value={form.minimumExperienceYears}
+                        onChange={(e) => setField("minimumExperienceYears", sanitizeExperienceDigits(e.target.value))}
+                      />
+                      <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.minimumExperienceYears || ""}</div>
+                    </div>
+                    <div className="col-md-6 mb-3">
+                      <label className="form-label">Maximum Experience (years)</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        maxLength={2}
+                        className={`form-control ${errors.maximumExperienceYears ? "is-invalid" : ""}`}
+                        placeholder="e.g. 5"
+                        value={form.maximumExperienceYears}
+                        onChange={(e) => setField("maximumExperienceYears", sanitizeExperienceDigits(e.target.value))}
+                      />
+                      <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.maximumExperienceYears || ""}</div>
+                    </div>
                   </div>
 
                   <div className="mb-3">
@@ -253,6 +349,47 @@ const PositionTitlesPage = () => {
                       value={form.jobDescription}
                       onChange={(e) => setForm({ ...form, jobDescription: e.target.value })}
                     />
+                    <small className="text-muted">Applied to Add Position when Use Defaults is chosen (only if filled here).</small>
+                  </div>
+
+                  <div className="mb-3">
+                    <label className="form-label d-block">Job Description (JD) document</label>
+                    {!viewOnly && (
+                      <div className="d-flex flex-wrap align-items-center gap-2">
+                        <input
+                          ref={jdDocInputRef}
+                          type="file"
+                          className={`form-control ${errors.jdDoc ? "is-invalid" : ""}`}
+                          style={{ maxWidth: 420 }}
+                          accept=".pdf,.docx,.png,.jpg,.jpeg"
+                          onChange={handleJdChange}
+                        />
+                        {(jdDoc || jdDocUrl) && (
+                          <button type="button" className="btn btn-outline-secondary btn-sm" onClick={clearJd}>
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.jdDoc || ""}</div>
+                    {!viewOnly && (
+                      <small className="text-muted d-block">Used as default when Apply Defaults is chosen on Add Position.</small>
+                    )}
+                    {jdDocUrl && (
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        className="btn btn-link p-0 mt-1"
+                        style={{ cursor: "pointer" }}
+                        onClick={() => filePreview.openFile(jdDocUrl, "Job Description")}
+                        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") filePreview.openFile(jdDocUrl, "Job Description"); }}
+                      >
+                        <i className="bi bi-file-earmark-text me-1" /> View {viewOnly ? "" : "currently "}uploaded JD
+                      </span>
+                    )}
+                    {jdDoc && !jdDocUrl && (
+                      <small className="text-muted d-block mt-1">New file selected: {jdDoc.name}</small>
+                    )}
                   </div>
                 </div>
               </fieldset>
@@ -270,6 +407,15 @@ const PositionTitlesPage = () => {
           </div>
         </div>
       )}
+
+      <PdfViewerModal
+        show={filePreview.show}
+        onHide={filePreview.close}
+        fileUrl={filePreview.fileUrl}
+        fileExtension={filePreview.fileExtension}
+        loading={filePreview.loading}
+        title={filePreview.title}
+      />
     </div>
   );
 };

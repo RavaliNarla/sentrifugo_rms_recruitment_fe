@@ -1,4 +1,4 @@
-import { masterApi } from "./apiService";
+import { masterApi, masterMultipartApi } from "./apiService";
 
 // Search is always performed server-side - this just appends ?search= when a term is given.
 const withSearch = (path, search) => (search && search.trim() ? `${path}?search=${encodeURIComponent(search.trim())}` : path);
@@ -53,7 +53,8 @@ const masterApiService = {
   getPositionTitlesByDepartment: (departmentId) =>
     masterApi.get(`/position-titles/by-department/${departmentId}`, hrmsAuthConfig()),
   addPositionTitle: (payload) => masterApi.post("/position-titles/add", payload),
-  updatePositionTitle: (id, payload) => masterApi.put(`/position-titles/update/${id}`, payload),
+  /** Multipart: FormData with `title` JSON blob + optional `jdDoc` file (Plant_03). */
+  updatePositionTitle: (id, formData) => masterMultipartApi.put(`/position-titles/update/${id}`, formData),
   deletePositionTitle: (id) => masterApi.delete(`/position-titles/delete/${id}`),
 
   // Education qualifications
