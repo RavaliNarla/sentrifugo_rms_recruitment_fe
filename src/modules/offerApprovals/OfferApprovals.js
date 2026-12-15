@@ -39,7 +39,7 @@ const getOfferStatusLabel = (status, corporateViewer) => {
 };
 
 /**
- * Offer Letter approval (Section 12/16): L1 -> L2 (-> L3 Corporate L1 for plant) then email (UAT_34).
+ * Offer Letter approval (Plant_13): path by position location — plant L1→L2→Corporate L3; corp L1→L2.
  */
 const OfferApprovals = () => {
   const privileges = useSelector((state) => state.user.privileges) || {};

@@ -117,11 +117,11 @@ const recruiterApiService = {
   getPendingOfferApprovals: (params) => recruiterApi.get("/offers/pending-approval", { params }),
   getOfferByCandidate: (candidateId) => recruiterApi.get(`/offers/by-candidate/${candidateId}`),
   getOfferApprovalHistory: (id) => recruiterApi.get(`/offers/${id}/approval-history`),
-  /** ACCEPTED offers → HRMS onboarding; forwards sessionStorage hrms_access_token. */
-  sendOffersToOnboarding: (candidateIds) => {
+  /** QUALIFIED Interview Pool → HRMS onboarding (joining date = today on BE). */
+  sendInterviewPoolToOnboarding: (candidateIds) => {
     const token = sessionStorage.getItem("hrms_access_token");
     const headers = token ? { "X-Hrms-Authorization": `Bearer ${token}` } : {};
-    return recruiterApi.post("/offers/send-to-onboarding", candidateIds, { headers });
+    return recruiterApi.post("/interview-pool/send-to-onboarding", candidateIds, { headers });
   },
 
   // Dashboard

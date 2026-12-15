@@ -319,7 +319,12 @@ const AddPosition = () => {
     if (!form.departmentId) next.departmentId = "Department is required";
     if (!form.positionTitleId) next.positionTitleId = "Position Title is required";
     if (!form.locationId) next.locationId = "Location is required";
-    if (!form.jobDescription.trim()) next.jobDescription = "Roles & Responsibilities is required";
+    const hasRoles = Boolean(form.jobDescription.trim());
+    const hasJd = Boolean(jdDoc || (jdDocUrl && !clearJdDoc));
+    if (!hasRoles && !hasJd) {
+      next.jobDescription = "Provide Roles & Responsibilities and/or a JD document";
+      next.jdDoc = "Provide Roles & Responsibilities and/or a JD document";
+    }
     const hasEducation = (form.qualificationGroups || []).some((g) =>
       (g.educations || []).some((e) => e.educationQualificationId)
     );
@@ -332,15 +337,18 @@ const AddPosition = () => {
     if (!form.vacancies || Number(form.vacancies) < 1) {
       next.vacancies = "Number of Positions to be Hired is required";
     }
-    // Experience / CTC optional (Plant_07 / 18) — digits-only 0–99; soft-check range when both set.
-    if (form.minExperienceYears !== "" && !/^\d{1,2}$/.test(form.minExperienceYears)) {
-      next.minExperienceYears = "Enter 1–2 digits, or leave blank";
+    // Min + max experience both mandatory; digits-only 0–99; max >= min.
+    if (form.minExperienceYears === "") {
+      next.minExperienceYears = "Minimum experience is required";
+    } else if (!/^\d{1,2}$/.test(form.minExperienceYears)) {
+      next.minExperienceYears = "Enter 1–2 digits";
     }
-    if (form.maxExperienceYears !== "" && !/^\d{1,2}$/.test(form.maxExperienceYears)) {
-      next.maxExperienceYears = "Enter 1–2 digits, or leave blank";
+    if (form.maxExperienceYears === "") {
+      next.maxExperienceYears = "Maximum experience is required";
+    } else if (!/^\d{1,2}$/.test(form.maxExperienceYears)) {
+      next.maxExperienceYears = "Enter 1–2 digits";
     }
     if (!next.minExperienceYears && !next.maxExperienceYears
-        && form.minExperienceYears !== "" && form.maxExperienceYears !== ""
         && Number(form.maxExperienceYears) < Number(form.minExperienceYears)) {
       next.maxExperienceYears = "Maximum experience cannot be less than minimum";
     }
@@ -522,7 +530,7 @@ const AddPosition = () => {
       </div>
 
       <div className="mb-3" ref={(el) => (fieldRefs.current.jobDescription = el)}>
-        <label className="form-label">Roles &amp; Responsibilities <span className="text-danger">*</span></label>
+        <label className="form-label">Roles &amp; Responsibilities</label>
         <textarea
           className={`form-control ${errors.jobDescription ? "is-invalid" : ""}`}
           rows={4}
@@ -568,7 +576,7 @@ const AddPosition = () => {
         )}
         <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.jdDoc || ""}</div>
         {!viewOnly && (
-          <small className="text-muted d-block">PDF, DOCX, PNG or JPEG. Roles &amp; Responsibilities above stays required.</small>
+          <small className="text-muted d-block">PDF, DOCX, PNG or JPEG. Provide Roles &amp; Responsibilities and/or a JD document (at least one required).</small>
         )}
         {jdDocUrl && (
           // span: stays clickable in viewOnly even when parent fieldset is disabled
@@ -734,7 +742,7 @@ const AddPosition = () => {
 
       <div className="row">
         <div className="col-md-6 mb-3" ref={(el) => (fieldRefs.current.minExperienceYears = el)}>
-          <label className="form-label">Minimum Experience (years)</label>
+          <label className="form-label">Minimum Experience (years) <span className="text-danger">*</span></label>
           <input
             type="text"
             inputMode="numeric"
@@ -748,7 +756,7 @@ const AddPosition = () => {
           <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.minExperienceYears || ""}</div>
         </div>
         <div className="col-md-6 mb-3" ref={(el) => (fieldRefs.current.maxExperienceYears = el)}>
-          <label className="form-label">Maximum Experience (years)</label>
+          <label className="form-label">Maximum Experience (years) <span className="text-danger">*</span></label>
           <input
             type="text"
             inputMode="numeric"

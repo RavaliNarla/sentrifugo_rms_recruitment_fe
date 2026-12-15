@@ -701,7 +701,7 @@ const ScheduleInterviewPage = () => {
                 <th style={{ width: 40 }}>#</th>
                 <th>Candidate</th>
                 {isReschedule && <th style={{ width: 220 }}>Current slot</th>}
-                <th style={{ width: 120 }}>Mode</th>
+                <th style={{ width: 120 }}>Interview mode</th>
                 <th style={{ width: 200 }}>Day</th>
                 <th style={{ width: 200 }}>Slot</th>
                 <th style={{ width: 90 }} className="text-end">Actions</th>

@@ -4,6 +4,7 @@ import { toast } from "react-toastify";
 import recruiterApiService from "../../../core/recruiterApiService";
 import SearchableSelect from "../../../shared/SearchableSelect";
 import Pagination from "../../../shared/Pagination";
+import ConfirmModal from "../../../shared/ConfirmModal";
 import { formatDate } from "../../../shared/dateFormat";
 import { formatTime12 } from "../../../shared/TimeInput";
 
@@ -13,6 +14,7 @@ const STATUS_PILL = {
   DECLINED: "status-pill-danger",
   QUALIFIED: "status-pill-success",
   DISQUALIFIED: "status-pill-danger",
+  SENT_TO_ONBOARDING: "status-pill-info",
 };
 
 const STATUS_LABELS = {
@@ -21,6 +23,7 @@ const STATUS_LABELS = {
   DECLINED: "DECLINED",
   QUALIFIED: "QUALIFIED",
   DISQUALIFIED: "DISQUALIFIED",
+  SENT_TO_ONBOARDING: "SENT TO ONBOARDING",
 };
 
 /** Display-only: R{round} + status (e.g. R1 QUALIFIED). Backend status values unchanged. */
@@ -39,7 +42,7 @@ const formatRoundCell = (round, roundName) => {
   return name ? `${roundNum} (${name})` : String(roundNum);
 };
 
-const STATUS_FILTER_OPTIONS = ["INVITE_SENT", "SCHEDULED", "DECLINED", "QUALIFIED", "DISQUALIFIED"];
+const STATUS_FILTER_OPTIONS = ["INVITE_SENT", "SCHEDULED", "DECLINED", "QUALIFIED", "DISQUALIFIED", "SENT_TO_ONBOARDING"];
 
 const COMPETENCY_LABELS = [
   { key: "TECHNICAL_KNOWLEDGE", label: "Technical Knowledge" },
@@ -190,6 +193,8 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
   /** Rounds present for this position (R1, R2, ...) - builds the status filter options. */
   const [rounds, setRounds] = useState([1]);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmMove, setConfirmMove] = useState(false);
+  const [sendingOnboarding, setSendingOnboarding] = useState(false);
   /** Row whose interviewer feedback popup is open (null = closed). */
   const [feedbackRow, setFeedbackRow] = useState(null);
 
@@ -265,10 +270,14 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
   };
 
   const selectedRows = rows.filter((r) => selected.includes(r.candidateId));
-  const canMove = selectedRows.length > 0 && selectedRows.every((r) => r.applicationStatus === "QUALIFIED");
+  const canSendToOnboarding = selectedRows.length > 0
+    && selectedRows.every((r) => r.applicationStatus === "QUALIFIED");
+  const canMove = selectedRows.length > 0
+    && selectedRows.every((r) => r.applicationStatus === "SENT_TO_ONBOARDING");
 
   const canSelectRow = (r) =>
     r.applicationStatus === "QUALIFIED"
+    || r.applicationStatus === "SENT_TO_ONBOARDING"
     || ((r.applicationStatus === "SCHEDULED" || r.applicationStatus === "INVITE_SENT")
       && Number(r.membersScored || 0) === 0);
 
@@ -294,7 +303,22 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
     return rounds.every((x) => x === first) ? first : null;
   })();
 
+  const handleSendToOnboarding = async () => {
+    setSendingOnboarding(true);
+    try {
+      await recruiterApiService.sendInterviewPoolToOnboarding(selected);
+      toast.success("Candidate(s) sent to onboarding successfully");
+      setSelected([]);
+      load();
+    } catch (e) {
+      toast.error(e.response?.data?.message || "Failed to send to onboarding");
+    } finally {
+      setSendingOnboarding(false);
+    }
+  };
+
   const handleMoveToCompensation = async () => {
+    setConfirmMove(false);
     try {
       await recruiterApiService.moveToCompensation(selected);
       toast.success("Candidate(s) moved to Compensation Management successfully");
@@ -384,8 +408,18 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
               Schedule Next Round ({selected.length})
             </button>
           )}
+          {canSendToOnboarding && (
+            <button
+              type="button"
+              className="btn btn-outline-primary"
+              disabled={sendingOnboarding}
+              onClick={handleSendToOnboarding}
+            >
+              {sendingOnboarding ? "Sending..." : `Send to Onboarding (${selected.length})`}
+            </button>
+          )}
           {canMove && (
-            <button className="btn btn-blue-dark" onClick={handleMoveToCompensation}>
+            <button type="button" className="btn btn-blue-dark" onClick={() => setConfirmMove(true)}>
               Move to Compensation Section ({selected.length})
             </button>
           )}
@@ -399,7 +433,7 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
               <th></th>
               <th>Candidate</th>
               <th>Round</th>
-              <th>Mode</th>
+              <th>Interview mode</th>
               <th>Date</th>
               <th>Time</th>
               <th>Panel</th>
@@ -486,7 +520,7 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
             <div className="modal-content">
               <div className="modal-header">
                 <h5 className="modal-title">Cancel interviews?</h5>
-                <button type="button" className="btn-close" onClick={() => setConfirmCancel(false)} />
+                <button type="button" className="btn btn-close" onClick={() => setConfirmCancel(false)} />
               </div>
               <div className="modal-body">
                 Cancel interview for {selected.length} candidate(s)? Panel slots will be freed and candidates return to Shortlisted / Qualified.
@@ -499,6 +533,16 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        show={confirmMove}
+        title="Move to Compensation?"
+        message={`Please make sure the entire pre-onboarding flow is completed for the selected candidate(s) before moving them to the Compensation pool.\n\nAre you sure you want to move ${selected.length} candidate(s) to Compensation?`}
+        confirmLabel="Yes, move"
+        cancelLabel="Cancel"
+        onConfirm={handleMoveToCompensation}
+        onCancel={() => setConfirmMove(false)}
+      />
     </div>
   );
 };

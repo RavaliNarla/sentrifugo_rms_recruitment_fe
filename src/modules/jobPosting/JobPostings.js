@@ -573,17 +573,18 @@ const JobPostings = () => {
                                   <span><b>Education:</b> {(() => {
                                     const groups = pos.qualificationGroups;
                                     if (!groups?.length) return "-";
-                                    return groups.map((g, gi) => {
-                                      const body = (g.educations || []).map((e) => {
-                                        const specs = (e.specializationNames || []).join(", ");
-                                        const certs = (e.certificationNames || []).join(", ");
-                                        let part = e.educationQualificationName || "Education";
-                                        if (specs) part += ` (${specs})`;
-                                        if (certs) part += ` · Certs: ${certs}`;
-                                        return part;
-                                      }).join(" / ") || "—";
-                                      return groups.length > 1 ? `[${gi + 1}] ${body}` : body;
-                                    }).join("  OR  ");
+                                    const formatEdu = (e) => {
+                                      const specs = (e.specializationNames || []).join(", ");
+                                      const certs = (e.certificationNames || []).join(", ");
+                                      let part = e.educationQualificationName || "Education";
+                                      if (specs) part += ` (${specs})`;
+                                      if (certs) part += ` · Certifications: ${certs}`;
+                                      return part;
+                                    };
+                                    return groups.map((g) => {
+                                      const body = (g.educations || []).map(formatEdu).join(" AND ") || "—";
+                                      return groups.length > 1 ? `(${body})` : body;
+                                    }).join(" OR ");
                                   })()}</span>
                                 </div>
                               </div>

@@ -264,7 +264,7 @@ const CreateRequisition = () => {
       )}
       {!scopeLocked && !plantLocationLocked && (
         <small className="text-muted d-block mb-3" style={{ marginTop: "-0.5rem" }}>
-          Department and Location options follow HRMS links. Corporate creators may set any header; positions can still be mixed plants. Approval always uses Corporate L1/L2 when you create the requisition.
+          Department and Location options follow HRMS links. Corporate creators may set any header; positions can still be mixed plants. Approval: plant creators → plant L1/L2 then Corporate L3; Corporate creators → Corporate L1/L2 only.
         </small>
       )}
       {scopeLocked && (

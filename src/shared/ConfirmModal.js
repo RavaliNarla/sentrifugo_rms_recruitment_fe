@@ -34,7 +34,11 @@ const ConfirmModal = ({
             <button className="btn-close" onClick={onCancel} />
           </div>
           <div className="modal-body">
-            <p className="mb-0">{message}</p>
+            {typeof message === "string" ? (
+              <p className="mb-0" style={{ whiteSpace: "pre-line" }}>{message}</p>
+            ) : (
+              <div className="mb-0">{message}</div>
+            )}
           </div>
           <div className="modal-footer">
             <button className="btn btn-secondary" onClick={onCancel}>{cancelLabel}</button>

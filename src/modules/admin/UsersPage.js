@@ -5,6 +5,7 @@ import masterApiService from "../../core/masterApiService";
 import authApiService from "../../core/authApiService";
 import ConfirmModal from "../../shared/ConfirmModal";
 import Pagination from "../../shared/Pagination";
+import SearchableSelect from "../../shared/SearchableSelect";
 import { deptLinkedToLocation } from "../../shared/deptLocationLink";
 import { formatPrivilegeSummary } from "../../shared/formatPrivilegeSummary";
 import { setUser } from "../../store/userSlice";
@@ -30,41 +31,27 @@ const EMPTY_FORM = {
   scopePositionTitleId: "",
   scopePositionTitleName: "",
   approverAccess: "NONE",
-  approverDepartmentId: "",
-  approverDepartmentName: "",
-  approverGenericL1: false,
-  approverL3Lane: "",
-  approverL3Scope: "",
 };
 
 const formatRoleLabel = (user) => {
   const role = formatPrivilegeSummary(user?.role || "User");
   const workLoc = user?.locationName ? ` @ ${user.locationName}` : "";
-  if (user?.approverAccess === "L1" && user?.approverGenericL1) {
-    return `${role} · Generic L1${workLoc}`;
-  }
   if (user?.approverAccess === "L1") {
-    const dept = user?.approverDepartmentName ? ` / ${user.approverDepartmentName}` : "";
     const loc = user?.approverLocationName || user?.locationName;
-    return `${role} · L1${loc ? ` @ ${loc}${dept}` : dept}`;
+    return `${role} · L1 Approver${loc ? ` @ ${loc}` : ""}`;
   }
   if (user?.approverAccess === "L2") {
     const loc = user?.approverLocationName || user?.locationName;
-    return `${role} · L2${loc ? ` @ ${loc}` : ""}`;
+    return `${role} · L2 Approver${loc ? ` @ ${loc}` : ""}`;
   }
   if (user?.approverAccess === "L3") {
-    const lane = user?.approverL3Lane === "CORPORATE_OFFICE" ? "Corp office" : "Plant";
-    return `${role} · L3 (${lane} / ${user?.approverL3Scope || ""})`;
+    return `${role} · L3 Approver (plant)`;
   }
   return `${role}${workLoc}`;
 };
 
-const needsUniqueReplacement = (user) => {
-  if (!user) return false;
-  if (user.approverAccess === "L2") return true;
-  if (user.approverAccess === "L1" && !user.approverGenericL1) return true;
-  return false;
-};
+/** Plant_13: all approver slots are multi — no forced replacement. */
+const needsUniqueReplacement = () => false;
 
 const UsersPage = () => {
   const dispatch = useDispatch();
@@ -81,6 +68,7 @@ const UsersPage = () => {
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [searchText, setSearchText] = useState("");
+  const [locationFilter, setLocationFilter] = useState("");
   const [viewOnly, setViewOnly] = useState(false);
   const submittingRef = useRef(false);
   const skipDirectorySearchRef = useRef(false);
@@ -167,12 +155,17 @@ const UsersPage = () => {
   };
 
   const loadInFlightRef = useRef(false);
-  const loadUsers = async (search, pageArg, sizeArg) => {
+  const loadUsers = async (search, pageArg, sizeArg, locationIdArg) => {
     if (loadInFlightRef.current) return;
     loadInFlightRef.current = true;
     setLoading(true);
     try {
-      const res = await masterApiService.getUsers(search, pageArg ?? page, sizeArg ?? size);
+      const res = await masterApiService.getUsers(
+        search,
+        pageArg ?? page,
+        sizeArg ?? size,
+        locationIdArg !== undefined ? locationIdArg : (locationFilter || undefined)
+      );
       const data = res.data.data || {};
       setUsers(data.content || []);
       setTotalPages(data.totalPages || 0);
@@ -186,9 +179,9 @@ const UsersPage = () => {
   };
 
   useEffect(() => {
-    loadUsers(searchText, page, size);
+    loadUsers(searchText, page, size, locationFilter || undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, size]);
+  }, [page, size, locationFilter]);
 
   const prevSearchTextRef = useRef(searchText);
   useEffect(() => {
@@ -196,11 +189,17 @@ const UsersPage = () => {
     prevSearchTextRef.current = searchText;
     const timeout = setTimeout(() => {
       setPage(0);
-      loadUsers(searchText, 0, size);
+      loadUsers(searchText, 0, size, locationFilter || undefined);
     }, 400);
     return () => clearTimeout(timeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchText]);
+
+  useEffect(() => {
+    masterApiService.getLocations("").then((res) => {
+      setLocations(res?.data?.data || []);
+    }).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!showModal) return;
@@ -254,11 +253,6 @@ const UsersPage = () => {
       })
     : locations;
 
-  /** L1 dept slot: filter by the subject's work location. */
-  const l1FilteredDepartments = subjectWorkLocation
-    ? departments.filter((d) => deptLinkedToLocation(d, subjectWorkLocation))
-    : departments;
-
   const scopedPositionTitles = form.scopeDepartmentId
     ? positionTitles.filter((t) => !t.departmentId || t.departmentId === form.scopeDepartmentId)
     : positionTitles;
@@ -275,14 +269,8 @@ const UsersPage = () => {
           next.privManageMasters = false;
           changed = true;
         }
-        if (next.approverGenericL1) {
-          next.approverGenericL1 = false;
-          changed = true;
-        }
         if (next.approverAccess === "L3") {
           next.approverAccess = "NONE";
-          next.approverL3Lane = "";
-          next.approverL3Scope = "";
           changed = true;
         }
       }
@@ -290,20 +278,6 @@ const UsersPage = () => {
         if (next.scopeLocationId !== (subjectWorkLocation.id || "")) {
           next.scopeLocationId = subjectWorkLocation.id || "";
           next.scopeLocationName = subjectWorkLocation.name || "";
-          changed = true;
-        }
-      }
-      if (
-        next.approverAccess === "L1"
-        && !next.approverGenericL1
-        && next.approverDepartmentId
-        && subjectWorkLocation
-        && departments.length
-      ) {
-        const dept = departments.find((d) => d.id === next.approverDepartmentId);
-        if (!deptLinkedToLocation(dept, subjectWorkLocation)) {
-          next.approverDepartmentId = "";
-          next.approverDepartmentName = "";
           changed = true;
         }
       }
@@ -415,11 +389,6 @@ const UsersPage = () => {
     scopePositionTitleId: user.scopePositionTitleId || "",
     scopePositionTitleName: user.scopePositionTitleName || "",
     approverAccess: user.approverAccess || "NONE",
-    approverDepartmentId: user.approverDepartmentId || "",
-    approverDepartmentName: user.approverDepartmentName || "",
-    approverGenericL1: !!user.approverGenericL1,
-    approverL3Lane: user.approverL3Lane || "",
-    approverL3Scope: user.approverL3Scope || "",
   });
 
   const openEdit = (user) => {
@@ -459,22 +428,7 @@ const UsersPage = () => {
     if (form.approverAccess === "L3" && !subjectCorporate) {
       next.approverAccess = "L3 Approver must be a Corporate user";
     }
-    if (form.approverAccess === "L1" && !form.approverGenericL1 && !form.approverDepartmentId) {
-      next.approverDepartmentId = "Department is required for L1";
-    }
-    if (form.approverAccess === "L1" && form.approverGenericL1 && !subjectCorporate) {
-      next.approverAccess = "Generic L1 is Corporate-only";
-    }
-    if (form.approverAccess === "L3") {
-      if (!form.approverL3Lane) next.approverL3Lane = "Select L3 lane";
-      if (form.approverL3Lane === "PLANT" && !form.approverL3Scope) {
-        next.approverL3Scope = "Select Requisition, Offer, or Both";
-      }
-    }
-    if (
-      (form.approverAccess === "L1" || form.approverAccess === "L2") &&
-      !form.approverGenericL1
-    ) {
+    if (form.approverAccess === "L1" || form.approverAccess === "L2") {
       const plant = editing
         ? editing.locationName || editing.locationId
         : selectedEmployee?.locationName || selectedEmployee?.locationHrmsId;
@@ -496,22 +450,6 @@ const UsersPage = () => {
       privInterviewer: !!form.privInterviewer,
       privCompetencyRequired: !!form.privCompetencyRequired && !!form.privInterviewer,
       approverAccess: form.approverAccess || "NONE",
-      approverGenericL1: form.approverAccess === "L1" && !!form.approverGenericL1,
-      approverDepartmentId:
-        form.approverAccess === "L1" && !form.approverGenericL1 && form.approverDepartmentId
-          ? form.approverDepartmentId
-          : null,
-      approverDepartmentName:
-        form.approverAccess === "L1" && !form.approverGenericL1
-          ? form.approverDepartmentName || null
-          : null,
-      approverL3Lane: form.approverAccess === "L3" ? form.approverL3Lane || null : null,
-      approverL3Scope:
-        form.approverAccess === "L3"
-          ? form.approverL3Lane === "CORPORATE_OFFICE"
-            ? "OFFER"
-            : form.approverL3Scope || null
-          : null,
     };
     if (form.privManageRequisitions) {
       payload.scopeLocationId = form.scopeLocationId || null;
@@ -586,18 +524,9 @@ const UsersPage = () => {
     if (!validate()) return;
     const previous = editing?.approverAccess || "NONE";
     const next = form.approverAccess || "NONE";
-    const wasUnique =
-      previous === "L2" || (previous === "L1" && !editing?.approverGenericL1);
 
     if (editing && previous !== "NONE" && next !== "NONE" && previous !== next) {
       toast.error("Clear Approver access to None first, then assign the other level.");
-      return;
-    }
-
-    if (editing && wasUnique && next === "NONE") {
-      askReplacement(previous, editing.id, async (replacementId) => {
-        await saveWithPayload(replacementId);
-      });
       return;
     }
 
@@ -818,6 +747,9 @@ const UsersPage = () => {
 
       <div className="mb-2 p-3 border rounded">
         <div className="fw-semibold mb-2">Approvals</div>
+        <div className="text-muted fs-13 mb-2">
+          Multiple L1/L2 allowed per location (any one may approve). L3 is Corporate-only and covers plant requisitions and offers. Both requisitions and offers use the same L1/L2/L3 people.
+        </div>
         {["NONE", "L1", "L2", "L3"].map((lvl) => (
           <label key={lvl} className="d-flex align-items-center gap-2 mb-1">
             <input
@@ -825,13 +757,7 @@ const UsersPage = () => {
               name="approverAccess"
               checked={(form.approverAccess || "NONE") === lvl}
               onChange={() => {
-                setForm((prev) => ({
-                  ...prev,
-                  approverAccess: lvl,
-                  approverGenericL1: lvl === "L1" ? prev.approverGenericL1 : false,
-                  approverL3Lane: lvl === "L3" ? prev.approverL3Lane : "",
-                  approverL3Scope: lvl === "L3" ? prev.approverL3Scope : "",
-                }));
+                setForm((prev) => ({ ...prev, approverAccess: lvl }));
                 setErrors((prev) => ({ ...prev, approverAccess: undefined }));
               }}
             />
@@ -841,101 +767,14 @@ const UsersPage = () => {
         {errors.approverAccess && (
           <div className="text-danger fs-13 mt-1">{errors.approverAccess}</div>
         )}
-        {form.approverAccess === "L1" && (
-          <div className="mt-2 ps-1">
-            {subjectCorporate && (
-              <label className="d-flex align-items-center gap-2 mb-2">
-                <input
-                  type="checkbox"
-                  checked={!!form.approverGenericL1}
-                  onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      approverGenericL1: e.target.checked,
-                      approverDepartmentId: e.target.checked ? "" : prev.approverDepartmentId,
-                      approverDepartmentName: e.target.checked ? "" : prev.approverDepartmentName,
-                    }))
-                  }
-                />
-                Generic L1 (Corporate → plant jobs)
-              </label>
-            )}
-            {!form.approverGenericL1 && (
-              <>
-                <label className="form-label mb-1">Department <span className="text-danger">*</span></label>
-                <select
-                  className={`form-select form-select-sm ${errors.approverDepartmentId ? "is-invalid" : ""}`}
-                  value={form.approverDepartmentId || ""}
-                  onChange={(e) => {
-                    const id = e.target.value;
-                    const d = departments.find((x) => x.id === id);
-                    setForm((prev) => ({
-                      ...prev,
-                      approverDepartmentId: id,
-                      approverDepartmentName: d?.name || "",
-                    }));
-                  }}
-                >
-                  <option value="">Select department</option>
-                  {l1FilteredDepartments.map((d) => (
-                    <option key={d.id} value={d.id}>{d.name}</option>
-                  ))}
-                </select>
-                {errors.approverDepartmentId && (
-                  <div className="invalid-feedback d-block">{errors.approverDepartmentId}</div>
-                )}
-                {workPlantLabel && (
-                  <div className="text-muted fs-13 mt-1">
-                    L1 for <strong>{workPlantLabel}</strong> — departments linked to that location.
-                  </div>
-                )}
-              </>
-            )}
-            {form.approverGenericL1 && (
-              <div className="text-muted fs-13">Multiple Generic L1s allowed; any one may approve.</div>
-            )}
+        {(form.approverAccess === "L1" || form.approverAccess === "L2") && workPlantLabel && (
+          <div className="text-muted fs-13 mt-2">
+            {form.approverAccess} for <strong>{workPlantLabel}</strong> (employee work location). Multiple allowed.
           </div>
         )}
-        {form.approverAccess === "L2" && workPlantLabel && (
-          <div className="text-muted fs-13 mt-2">L2 for <strong>{workPlantLabel}</strong> (work location).</div>
-        )}
         {form.approverAccess === "L3" && (
-          <div className="mt-2 ps-1">
-            <label className="form-label mb-1">Lane <span className="text-danger">*</span></label>
-            <select
-              className={`form-select form-select-sm mb-2 ${errors.approverL3Lane ? "is-invalid" : ""}`}
-              value={form.approverL3Lane || ""}
-              onChange={(e) => {
-                const lane = e.target.value;
-                setForm((prev) => ({
-                  ...prev,
-                  approverL3Lane: lane,
-                  approverL3Scope: lane === "CORPORATE_OFFICE" ? "OFFER" : prev.approverL3Scope,
-                }));
-              }}
-            >
-              <option value="">Select lane</option>
-              <option value="CORPORATE_OFFICE">Corporate Office (offers only)</option>
-              <option value="PLANT">Plant locations</option>
-            </select>
-            {form.approverL3Lane === "PLANT" && (
-              <>
-                <label className="form-label mb-1">Scope <span className="text-danger">*</span></label>
-                <select
-                  className={`form-select form-select-sm ${errors.approverL3Scope ? "is-invalid" : ""}`}
-                  value={form.approverL3Scope || ""}
-                  onChange={(e) => setField("approverL3Scope", e.target.value)}
-                >
-                  <option value="">Select</option>
-                  <option value="REQUISITION">Requisition</option>
-                  <option value="OFFER">Offer</option>
-                  <option value="BOTH">Both</option>
-                </select>
-              </>
-            )}
-            {form.approverL3Lane === "CORPORATE_OFFICE" && (
-              <div className="text-muted fs-13">Scope fixed to Offer.</div>
-            )}
+          <div className="text-muted fs-13 mt-2">
+            Handles plant-created requisitions and plant-location offers after L2.
           </div>
         )}
       </div>
@@ -950,7 +789,23 @@ const UsersPage = () => {
           <span className="list-card-title">User records</span>
           <span className="list-card-count">({totalElements} record{totalElements === 1 ? "" : "s"})</span>
         </div>
-        <div className="d-flex align-items-center gap-2">
+        <div className="d-flex align-items-center gap-2 flex-wrap">
+          <SearchableSelect
+            size="sm"
+            style={{ width: 220 }}
+            value={locationFilter}
+            onChange={(v) => { setLocationFilter(v); setPage(0); }}
+            placeholder="All locations"
+            searchPlaceholder="Search locations..."
+            ariaLabel="Location filter"
+            options={[
+              { value: "", label: "All locations" },
+              ...locations.map((l) => ({
+                value: l.id,
+                label: l.code ? `${l.name} (${l.code})` : l.name,
+              })),
+            ]}
+          />
           <div className="search-boxpost" style={{ width: 280 }}>
             <i className="bi bi-search" />
             <input
@@ -1079,15 +934,10 @@ const UsersPage = () => {
                                   if (!corp) {
                                     next.privManageUsers = false;
                                     next.privManageMasters = false;
-                                    next.approverGenericL1 = false;
                                     if (next.approverAccess === "L3") {
                                       next.approverAccess = "NONE";
-                                      next.approverL3Lane = "";
-                                      next.approverL3Scope = "";
                                     }
                                   }
-                                  next.approverDepartmentId = "";
-                                  next.approverDepartmentName = "";
                                   return next;
                                 });
                                 setDirectoryHits([]);

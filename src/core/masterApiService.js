@@ -4,9 +4,12 @@ import { masterApi, masterMultipartApi } from "./apiService";
 const withSearch = (path, search) => (search && search.trim() ? `${path}?search=${encodeURIComponent(search.trim())}` : path);
 
 // Paginated admin-list endpoints: search/page/size are always performed server-side.
-const pagedQuery = (search, page, size) => {
+const pagedQuery = (search, page, size, extra = {}) => {
   const params = new URLSearchParams();
   if (search && search.trim()) params.set("search", search.trim());
+  Object.entries(extra || {}).forEach(([k, v]) => {
+    if (v != null && v !== "") params.set(k, String(v));
+  });
   params.set("page", page ?? 0);
   params.set("size", size ?? 10);
   return `?${params.toString()}`;
@@ -21,7 +24,8 @@ const hrmsAuthConfig = () => {
 
 const masterApiService = {
   // Users (admin list is paginated - no dropdown elsewhere depends on the flat list)
-  getUsers: (search, page, size) => masterApi.get(`/user/all${pagedQuery(search, page, size)}`),
+  getUsers: (search, page, size, locationId) =>
+    masterApi.get(`/user/all${pagedQuery(search, page, size, locationId ? { locationId } : {})}`),
   addUser: (payload) => masterApi.post("/user/add", payload),
   updateUser: (id, payload) => masterApi.put(`/user/update/${id}`, payload),
   deleteUser: (id, replacementUserId) => {
