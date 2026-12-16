@@ -2,6 +2,7 @@ import React from "react";
 import { NavLink } from "react-router-dom";
 import { useSelector } from "react-redux";
 import logo from "../assets/sagar-logo.png";
+import { clearAllReturnContexts } from "../shared/workflowContext";
 
 /**
  * Vertical nav, styled after the Sagar Cement Learning Hub sidebar: a green
@@ -20,11 +21,17 @@ const Sidebar = () => {
 
   return (
     <aside className="sidebar">
-      <NavLink to="/dashboard" className="sidebar-brand">
+      <NavLink to="/dashboard" className="sidebar-brand" onClick={clearAllReturnContexts}>
         <img src={logo} alt="Sagar Recruitment Hub" className="sidebar-logo" />
       </NavLink>
 
-      <nav className="sidebar-nav">
+      <nav
+        className="sidebar-nav"
+        onClick={(e) => {
+          // Manual left-nav leave: drop any pending list→detail return context.
+          if (e.target.closest("a")) clearAllReturnContexts();
+        }}
+      >
         {privileges.Dashboard && (
           <>
             <div className="nav-label">Recruitment</div>

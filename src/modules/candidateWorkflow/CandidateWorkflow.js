@@ -4,7 +4,7 @@ import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import recruiterApiService from "../../core/recruiterApiService";
 import SearchableSelect from "../../shared/SearchableSelect";
-import { loadWorkflowContext, saveWorkflowContext } from "../../shared/workflowContext";
+import { stashReturnContext, takeReturnContext } from "../../shared/workflowContext";
 import CandidatePoolTab from "./components/CandidatePoolTab";
 import InterviewPoolTab from "./components/InterviewPoolTab";
 import CompensationPoolTab from "./components/CompensationPoolTab";
@@ -35,13 +35,18 @@ const CandidateWorkflow = () => {
 
   const navigate = useNavigate();
   const location = useLocation();
-  // Route state from Schedule Interviews, else last session context (sidebar remount / refresh).
+  // One-shot restore from schedule/submit return only (route state or stash). Not refresh / sidebar.
   const restoreRef = useRef(null);
+  const hadRouteRestoreRef = useRef(false);
   if (restoreRef.current == null) {
     const fromNav = location.state?.restore;
-    restoreRef.current = (fromNav && (fromNav.requisitionId || fromNav.positionId))
-      ? fromNav
-      : (loadWorkflowContext(CW_CONTEXT_KEY) || {});
+    if (fromNav && typeof fromNav === "object") {
+      hadRouteRestoreRef.current = true;
+      restoreRef.current = fromNav;
+      takeReturnContext(CW_CONTEXT_KEY); // drop matching stash if present
+    } else {
+      restoreRef.current = takeReturnContext(CW_CONTEXT_KEY) || {};
+    }
   }
   const restore = restoreRef.current;
   const pendingPositionIdRef = useRef(restore.positionId || "");
@@ -72,15 +77,12 @@ const CandidateWorkflow = () => {
     }
   }, [isPlantUser, userLocationId]);
 
-  // Persist selection so schedule → back (and sidebar remount) keep continuity.
+  // Strip restore from history so F5 on this list starts fresh.
   useEffect(() => {
-    saveWorkflowContext(CW_CONTEXT_KEY, {
-      locationFilter: isPlantUser ? (userLocationId || locationFilter) : locationFilter,
-      requisitionId,
-      positionId,
-      activeTab,
-    });
-  }, [locationFilter, requisitionId, positionId, activeTab, isPlantUser, userLocationId]);
+    if (!hadRouteRestoreRef.current) return;
+    navigate(location.pathname, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -176,7 +178,7 @@ const CandidateWorkflow = () => {
       positionId,
       activeTab,
     };
-    saveWorkflowContext(CW_CONTEXT_KEY, returnTo);
+    stashReturnContext(CW_CONTEXT_KEY, returnTo);
     navigate("/candidate-workflow/schedule-interview", {
       state: { candidates, round, mode, returnTo },
     });

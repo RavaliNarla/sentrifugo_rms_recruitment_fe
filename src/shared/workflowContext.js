@@ -1,12 +1,29 @@
 /**
- * Lightweight session continuity for list → detail → back flows.
- * Additive only: callers keep using route state; this survives remounts / sidebar clicks.
+ * One-shot return context for list → detail → back flows (schedule, add position, etc.).
+ *
+ * Only survives an intentional leave/return. Cleared on consume, sidebar clicks, and
+ * after applying route state — so refresh and manual left-nav remounts start fresh.
  */
-const prefix = "rms.workflow.";
+const PREFIX = "rms.return.";
 
-export function loadWorkflowContext(key) {
+export function stashReturnContext(key, value) {
   try {
-    const raw = sessionStorage.getItem(prefix + key);
+    if (!value || typeof value !== "object") {
+      sessionStorage.removeItem(PREFIX + key);
+      return;
+    }
+    sessionStorage.setItem(PREFIX + key, JSON.stringify(value));
+  } catch {
+    /* private mode / quota — ignore */
+  }
+}
+
+/** Read and delete. Returns null if missing/invalid. */
+export function takeReturnContext(key) {
+  try {
+    const storageKey = PREFIX + key;
+    const raw = sessionStorage.getItem(storageKey);
+    sessionStorage.removeItem(storageKey);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === "object" ? parsed : null;
@@ -15,14 +32,19 @@ export function loadWorkflowContext(key) {
   }
 }
 
-export function saveWorkflowContext(key, value) {
+/** Drop any pending return contexts (sidebar / manual leave). */
+export function clearAllReturnContexts() {
   try {
-    if (!value || typeof value !== "object") {
-      sessionStorage.removeItem(prefix + key);
-      return;
+    const toRemove = [];
+    for (let i = 0; i < sessionStorage.length; i += 1) {
+      const k = sessionStorage.key(i);
+      if (k && k.startsWith(PREFIX)) toRemove.push(k);
     }
-    sessionStorage.setItem(prefix + key, JSON.stringify(value));
+    toRemove.forEach((k) => sessionStorage.removeItem(k));
+    // Drop legacy continuous-save keys from the first continuity pass.
+    sessionStorage.removeItem("rms.workflow.candidate-workflow");
+    sessionStorage.removeItem("rms.workflow.job-postings");
   } catch {
-    /* private mode / quota — ignore */
+    /* ignore */
   }
 }

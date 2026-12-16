@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import recruiterApiService from "../../core/recruiterApiService";
 import ConfirmModal from "../../shared/ConfirmModal";
 import Pagination from "../../shared/Pagination";
 import QualificationGroupsSummary from "../../shared/QualificationGroupsSummary";
 import { formatDate, formatIstDateTime } from "../../shared/dateFormat";
-import { loadWorkflowContext, saveWorkflowContext } from "../../shared/workflowContext";
+import { stashReturnContext, takeReturnContext } from "../../shared/workflowContext";
 import "./JobPostings.css";
 
 const JP_CONTEXT_KEY = "job-postings";
@@ -57,9 +57,19 @@ const formatApprovalDateTime = formatIstDateTime;
 
 const JobPostings = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  // One-shot restore from create/edit/view return only — not refresh / sidebar.
   const savedCtxRef = useRef(null);
+  const hadRouteRestoreRef = useRef(false);
   if (savedCtxRef.current == null) {
-    savedCtxRef.current = loadWorkflowContext(JP_CONTEXT_KEY) || {};
+    const fromNav = location.state?.restore;
+    if (fromNav && typeof fromNav === "object") {
+      hadRouteRestoreRef.current = true;
+      savedCtxRef.current = fromNav;
+      takeReturnContext(JP_CONTEXT_KEY);
+    } else {
+      savedCtxRef.current = takeReturnContext(JP_CONTEXT_KEY) || {};
+    }
   }
   const saved = savedCtxRef.current;
 
@@ -88,25 +98,32 @@ const JobPostings = () => {
   const askConfirm = (message, action) => setConfirmState({ show: true, message, onConfirm: action });
   const closeConfirm = () => setConfirmState({ show: false, message: "", onConfirm: null });
 
+  const snapshotListContext = () => ({
+    searchText,
+    statusFilter,
+    yearFilter,
+    customYearFrom,
+    customYearTo,
+    monthFilter,
+    jobTitleFilter,
+    departmentFilter,
+    locationFilter,
+    page,
+    size,
+    expanded,
+  });
+
+  const leaveTo = (path, state = {}) => {
+    const listRestore = snapshotListContext();
+    stashReturnContext(JP_CONTEXT_KEY, listRestore);
+    navigate(path, { state: { ...state, listRestore } });
+  };
+
   useEffect(() => {
-    saveWorkflowContext(JP_CONTEXT_KEY, {
-      searchText,
-      statusFilter,
-      yearFilter,
-      customYearFrom,
-      customYearTo,
-      monthFilter,
-      jobTitleFilter,
-      departmentFilter,
-      locationFilter,
-      page,
-      size,
-      expanded,
-    });
-  }, [
-    searchText, statusFilter, yearFilter, customYearFrom, customYearTo,
-    monthFilter, jobTitleFilter, departmentFilter, locationFilter, page, size, expanded,
-  ]);
+    if (!hadRouteRestoreRef.current) return;
+    navigate(location.pathname, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     recruiterApiService.getRequisitionFilterOptions()
@@ -311,7 +328,7 @@ const JobPostings = () => {
   return (
     <div className="job-postings-page">
       <div className="d-flex justify-content-end align-items-center mb-3">
-        <button className="btn btn-primary" onClick={() => navigate("/job-postings/create-requisition")}>
+        <button className="btn btn-primary" onClick={() => leaveTo("/job-postings/create-requisition")}>
           <i className="bi bi-plus-lg me-1" /> Create New Requisition
         </button>
       </div>
@@ -513,7 +530,7 @@ const JobPostings = () => {
                     <button
                       className="icon-btn-circle"
                       title="Add Position"
-                      onClick={(e) => { e.stopPropagation(); navigate(`/job-postings/${req.id}/add-position`); }}
+                      onClick={(e) => { e.stopPropagation(); leaveTo(`/job-postings/${req.id}/add-position`); }}
                     >
                       <i className="bi bi-plus-lg" />
                     </button>
@@ -532,7 +549,7 @@ const JobPostings = () => {
                     <button
                       className="icon-btn-circle"
                       title="Edit Requisition"
-                      onClick={(e) => { e.stopPropagation(); navigate("/job-postings/create-requisition", { state: { requisition: req } }); }}
+                      onClick={(e) => { e.stopPropagation(); leaveTo("/job-postings/create-requisition", { requisition: req }); }}
                     >
                       <i className="bi bi-pencil" />
                     </button>
@@ -541,7 +558,7 @@ const JobPostings = () => {
                     <button
                       className="icon-btn-circle"
                       title="View Requisition"
-                      onClick={(e) => { e.stopPropagation(); navigate("/job-postings/create-requisition", { state: { requisition: req, viewOnly: true } }); }}
+                      onClick={(e) => { e.stopPropagation(); leaveTo("/job-postings/create-requisition", { requisition: req, viewOnly: true }); }}
                     >
                       <i className="bi bi-eye" />
                     </button>
@@ -610,7 +627,7 @@ const JobPostings = () => {
                                     type="button"
                                     className="icon-btn-circle"
                                     title="Edit Position"
-                                    onClick={() => navigate(`/job-postings/${req.id}/add-position`, { state: { position: pos } })}
+                                    onClick={() => leaveTo(`/job-postings/${req.id}/add-position`, { position: pos })}
                                   >
                                     <i className="bi bi-pencil" />
                                   </button>
@@ -619,7 +636,7 @@ const JobPostings = () => {
                                     type="button"
                                     className="icon-btn-circle"
                                     title="View Position"
-                                    onClick={() => navigate(`/job-postings/${req.id}/add-position`, { state: { position: pos, viewOnly: true } })}
+                                    onClick={() => leaveTo(`/job-postings/${req.id}/add-position`, { position: pos, viewOnly: true })}
                                   >
                                     <i className="bi bi-eye" />
                                   </button>

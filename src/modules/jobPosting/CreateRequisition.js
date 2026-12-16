@@ -31,6 +31,15 @@ const CreateRequisition = () => {
   const editingRequisition = routeLocation.state?.requisition;
   const viewOnly = routeLocation.state?.viewOnly === true;
   const returnTo = routeLocation.state?.returnTo || "/job-postings";
+  const listRestore = routeLocation.state?.listRestore;
+
+  const goReturn = () => {
+    if (returnTo === "/job-postings" && listRestore) {
+      navigate(returnTo, { state: { restore: listRestore } });
+      return;
+    }
+    navigate(returnTo);
+  };
 
   const [form, setForm] = useState(
     editingRequisition
@@ -159,11 +168,13 @@ const CreateRequisition = () => {
       if (editingRequisition) {
         await recruiterApiService.updateRequisition(editingRequisition.id, payload);
         toast.success("Requisition updated successfully");
-        navigate("/job-postings");
+        goReturn();
       } else {
         const res = await recruiterApiService.createRequisition(payload);
         toast.success("Requisition added successfully");
-        navigate(`/job-postings/${res.data.data.id}/add-position`);
+        navigate(`/job-postings/${res.data.data.id}/add-position`, {
+          state: listRestore ? { listRestore } : undefined,
+        });
       }
     } catch (e) {
       toast.error(e.response?.data?.message || "Failed to save requisition");
@@ -287,7 +298,7 @@ const CreateRequisition = () => {
       </fieldset>
 
       <div className="d-flex justify-content-end gap-2 mt-3">
-        <button className="btn btn-outline-secondary" onClick={() => navigate(returnTo)}>
+        <button className="btn btn-outline-secondary" onClick={goReturn}>
           {viewOnly ? "Back" : "Cancel"}
         </button>
         {!viewOnly && (

@@ -75,7 +75,16 @@ const AddPosition = () => {
   const editingPosition = location.state?.position;
   const viewOnly = location.state?.viewOnly === true;
   const returnTo = location.state?.returnTo || "/job-postings";
+  const listRestore = location.state?.listRestore;
   const filePreview = useFilePreview();
+
+  const goReturn = () => {
+    if (returnTo === "/job-postings" && listRestore) {
+      navigate(returnTo, { state: { restore: listRestore } });
+      return;
+    }
+    navigate(returnTo);
+  };
 
   const [requisition, setRequisition] = useState(null);
   const [departments, setDepartments] = useState([]);
@@ -442,7 +451,7 @@ const AddPosition = () => {
         await recruiterApiService.createPosition(formData);
         toast.success("Position added successfully");
       }
-      navigate("/job-postings");
+      goReturn();
     } catch (e) {
       toast.error(e.response?.data?.message || "Failed to save position");
     } finally {
@@ -995,7 +1004,7 @@ const AddPosition = () => {
       </div>
 
       <div className="d-flex justify-content-end gap-2 mt-3">
-        <button className="btn btn-outline-secondary" onClick={() => navigate(returnTo)}>
+        <button className="btn btn-outline-secondary" onClick={goReturn}>
           {viewOnly ? "Back" : "Cancel"}
         </button>
         {!viewOnly && (
