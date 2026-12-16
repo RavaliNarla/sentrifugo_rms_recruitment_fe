@@ -450,16 +450,20 @@ const ScheduleInterviewPage = () => {
     try {
       // One request for all days - the backend saves every day or none.
       const save = isReschedule ? recruiterApiService.rescheduleInterviewsMultiDay : recruiterApiService.scheduleInterviewsMultiDay;
-      const interviewLocName =
-        interviewLocationId === corporateLocation.id
+      // Always send a location when known so Offline/Any invites can resolve Name - Address.
+      // Corporate users may pick Corporate vs job plant; plant users get the job plant.
+      const resolvedLocationId = interviewLocationId || jobLocation.id || undefined;
+      const interviewLocName = resolvedLocationId
+        ? (resolvedLocationId === corporateLocation.id
           ? corporateLocation.name
-          : jobLocation.name;
+          : jobLocation.name)
+        : undefined;
       await save({
         round,
         ...(roundName.trim() ? { roundName: roundName.trim() } : {}),
-        ...(showInterviewLocation && interviewLocationId
+        ...(resolvedLocationId
           ? {
-              interviewLocationId,
+              interviewLocationId: resolvedLocationId,
               interviewLocationName: interviewLocName || undefined,
             }
           : {}),

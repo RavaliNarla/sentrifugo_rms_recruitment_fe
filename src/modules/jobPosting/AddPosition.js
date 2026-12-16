@@ -528,7 +528,9 @@ const AddPosition = () => {
         )}
         <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.locationId || ""}</div>
       </div>
+      </fieldset>
 
+      {/* Outside the disabled fieldset so View JD stays clickable when locked; still inside the grey card. */}
       <div
         className="mb-3 border rounded p-3"
         style={{ background: "var(--bs-gray-100, #f8f9fa)" }}
@@ -592,28 +594,27 @@ const AddPosition = () => {
               )}
             </div>
           )}
-          <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.jdDoc || ""}</div>
           {!viewOnly && (
-            <small className="text-muted d-block">PDF, DOCX, PNG or JPEG.</small>
-          )}
-          {jdDocUrl && (
-            // span: stays clickable in viewOnly even when parent fieldset is disabled
-            <span
-              role="button"
-              tabIndex={0}
-              className="btn btn-link p-0 mt-1"
-              style={{ cursor: "pointer" }}
-              onClick={() => filePreview.openFile(jdDocUrl, "Job Description")}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") filePreview.openFile(jdDocUrl, "Job Description"); }}
-            >
-              <i className="bi bi-file-earmark-text me-1" /> View {viewOnly ? "" : "currently "}uploaded JD
-            </span>
+            <>
+              <div className="text-danger fs-13 mt-1" style={{ minHeight: "18px" }}>{errors.jdDoc || ""}</div>
+              <small className="text-muted d-block">PDF, DOCX, PNG or JPEG.</small>
+            </>
           )}
           {jdDoc && !jdDocUrl && (
             <small className="text-muted d-block mt-1">New file selected: {jdDoc.name}</small>
           )}
+          {jdDocUrl && (
+            <button
+              type="button"
+              className="btn btn-link p-0 mt-1"
+              onClick={() => filePreview.openFile(jdDocUrl, "Job Description")}
+            >
+              <i className="bi bi-file-earmark-text me-1" /> View {viewOnly ? "" : "currently "}uploaded JD
+            </button>
+          )}
         </div>
       </div>
+      <fieldset disabled={viewOnly} style={{ border: 0, padding: 0, margin: 0 }}>
 
       <div className="mb-3" ref={(el) => (fieldRefs.current.qualificationGroups = el)}>
         <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
@@ -902,7 +903,7 @@ const AddPosition = () => {
       </div>
 
       <hr className="my-3" />
-      <h6>Approval</h6>
+      <h6>Indent Approval</h6>
       <div className="row">
         <div className="col-md-6 mb-3" ref={(el) => (fieldRefs.current.approvedById = el)}>
           <label className="form-label">Approved By</label>
