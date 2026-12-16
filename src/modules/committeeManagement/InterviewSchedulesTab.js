@@ -17,6 +17,42 @@ const defaultFromStr = () => plusDaysStr(-90);
 
 const formatTime = (t) => formatTime12(t) || "-";
 
+/** Compact mode cue beside Time — same icons as Interview Pool; tooltip = mode name. Defaults Online. */
+const ModeIcon = ({ mode }) => {
+  const m = String(mode || "ONLINE").toUpperCase();
+  if (m === "OFFLINE") {
+    return (
+      <i
+        className="bi bi-geo-alt text-muted ms-1"
+        title="Offline"
+        aria-label="Offline"
+        style={{ cursor: "default" }}
+      />
+    );
+  }
+  if (m === "ANY") {
+    return (
+      <i
+        className="bi bi-arrow-repeat text-muted ms-1"
+        title="Any"
+        aria-label="Any"
+        style={{ cursor: "default", WebkitTextStroke: "0.20px currentColor", paintOrder: "stroke fill" }}
+      />
+    );
+  }
+  if (m === "ONLINE") {
+    return (
+      <i
+        className="bi bi-camera-video text-muted ms-1"
+        title="Online"
+        aria-label="Online"
+        style={{ cursor: "default" }}
+      />
+    );
+  }
+  return null;
+};
+
 /**
  * Read-only look-ahead: what interviews a panel (or an interviewer) has in a date range.
  * Complements Candidate Management, which is candidate-centric.
@@ -32,6 +68,7 @@ const InterviewSchedulesTab = () => {
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(10);
   const [totalPages, setTotalPages] = useState(0);
+  const [totalElements, setTotalElements] = useState(0);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -47,12 +84,14 @@ const InterviewSchedulesTab = () => {
     setSelectedId("");
     setRows([]);
     setPage(0);
+    setTotalElements(0);
   }, [view]);
 
   const load = async () => {
     if (!selectedId) {
       setRows([]);
       setTotalPages(0);
+      setTotalElements(0);
       return;
     }
     if (!fromDate || !toDate) {
@@ -76,10 +115,12 @@ const InterviewSchedulesTab = () => {
       const data = res.data.data || {};
       setRows(data.content || []);
       setTotalPages(data.totalPages || 0);
+      setTotalElements(data.totalElements || 0);
     } catch (e) {
       toast.error(e.response?.data?.message || "Failed to load interview schedules");
       setRows([]);
       setTotalPages(0);
+      setTotalElements(0);
     } finally {
       setLoading(false);
     }
@@ -93,7 +134,14 @@ const InterviewSchedulesTab = () => {
   return (
     <div className="app-card">
       <div className="mb-3">
-        <div className="fw-bold">Interview Schedules</div>
+        <div className="d-flex align-items-center flex-wrap gap-1">
+          <div className="fw-bold">Interview Schedules</div>
+          {selectedId ? (
+            <span className="list-card-count">
+              ({totalElements} record{totalElements === 1 ? "" : "s"})
+            </span>
+          ) : null}
+        </div>
         <div className="text-muted small">
           Live and past rounds for a panel or interviewer (history kept when a candidate moves to a later round / different panel).
         </div>
@@ -152,7 +200,10 @@ const InterviewSchedulesTab = () => {
                 {rows.map((r) => (
                   <tr key={r.id}>
                     <td>{formatDate(r.interviewDate)}</td>
-                    <td>{formatTime(r.startTime)} – {formatTime(r.endTime)}</td>
+                    <td className="text-nowrap">
+                      {formatTime(r.startTime)} – {formatTime(r.endTime)}
+                      <ModeIcon mode={r.interviewMode} />
+                    </td>
                     <td>
                       {r.roundName
                         ? `${r.round != null ? r.round : 1} (${r.roundName})`

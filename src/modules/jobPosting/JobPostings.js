@@ -6,7 +6,10 @@ import ConfirmModal from "../../shared/ConfirmModal";
 import Pagination from "../../shared/Pagination";
 import QualificationGroupsSummary from "../../shared/QualificationGroupsSummary";
 import { formatDate, formatIstDateTime } from "../../shared/dateFormat";
+import { loadWorkflowContext, saveWorkflowContext } from "../../shared/workflowContext";
 import "./JobPostings.css";
+
+const JP_CONTEXT_KEY = "job-postings";
 
 const STATUS_PILL = {
   NEW: "status-pill-secondary",
@@ -54,30 +57,56 @@ const formatApprovalDateTime = formatIstDateTime;
 
 const JobPostings = () => {
   const navigate = useNavigate();
+  const savedCtxRef = useRef(null);
+  if (savedCtxRef.current == null) {
+    savedCtxRef.current = loadWorkflowContext(JP_CONTEXT_KEY) || {};
+  }
+  const saved = savedCtxRef.current;
+
   const [requisitions, setRequisitions] = useState([]);
   const [positionsByReq, setPositionsByReq] = useState({});
-  const [expanded, setExpanded] = useState({});
+  const [expanded, setExpanded] = useState(() => saved.expanded || {});
   const [historyModal, setHistoryModal] = useState({ show: false, requisition: null, rows: [], loading: false });
   const [selected, setSelected] = useState([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [searchText, setSearchText] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
-  const [yearFilter, setYearFilter] = useState("");
-  const [customYearFrom, setCustomYearFrom] = useState("");
-  const [customYearTo, setCustomYearTo] = useState("");
-  const [monthFilter, setMonthFilter] = useState("");
-  const [jobTitleFilter, setJobTitleFilter] = useState("");
-  const [departmentFilter, setDepartmentFilter] = useState("");
-  const [locationFilter, setLocationFilter] = useState("");
-  const [page, setPage] = useState(0);
-  const [size, setSize] = useState(10);
+  const [searchText, setSearchText] = useState(() => saved.searchText || "");
+  const [statusFilter, setStatusFilter] = useState(() => saved.statusFilter || "");
+  const [yearFilter, setYearFilter] = useState(() => saved.yearFilter || "");
+  const [customYearFrom, setCustomYearFrom] = useState(() => saved.customYearFrom || "");
+  const [customYearTo, setCustomYearTo] = useState(() => saved.customYearTo || "");
+  const [monthFilter, setMonthFilter] = useState(() => saved.monthFilter || "");
+  const [jobTitleFilter, setJobTitleFilter] = useState(() => saved.jobTitleFilter || "");
+  const [departmentFilter, setDepartmentFilter] = useState(() => saved.departmentFilter || "");
+  const [locationFilter, setLocationFilter] = useState(() => saved.locationFilter || "");
+  const [page, setPage] = useState(() => (Number.isFinite(saved.page) ? saved.page : 0));
+  const [size, setSize] = useState(() => (Number.isFinite(saved.size) ? saved.size : 10));
   const [totalPages, setTotalPages] = useState(0);
   const [filterOptions, setFilterOptions] = useState({ years: [], jobTitles: [], departments: [], locations: [] });
   const [confirmState, setConfirmState] = useState({ show: false, message: "", onConfirm: null });
 
   const askConfirm = (message, action) => setConfirmState({ show: true, message, onConfirm: action });
   const closeConfirm = () => setConfirmState({ show: false, message: "", onConfirm: null });
+
+  useEffect(() => {
+    saveWorkflowContext(JP_CONTEXT_KEY, {
+      searchText,
+      statusFilter,
+      yearFilter,
+      customYearFrom,
+      customYearTo,
+      monthFilter,
+      jobTitleFilter,
+      departmentFilter,
+      locationFilter,
+      page,
+      size,
+      expanded,
+    });
+  }, [
+    searchText, statusFilter, yearFilter, customYearFrom, customYearTo,
+    monthFilter, jobTitleFilter, departmentFilter, locationFilter, page, size, expanded,
+  ]);
 
   useEffect(() => {
     recruiterApiService.getRequisitionFilterOptions()

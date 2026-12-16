@@ -335,7 +335,7 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
     setConfirmCancel(false);
     try {
       await recruiterApiService.cancelInterviews(selected);
-      toast.success("Interview(s) cancelled — slots freed");
+      toast.success("Interview(s) cancelled — candidates returned to their previous status");
       setSelected([]);
       load();
       window.dispatchEvent(new CustomEvent("rms:notifications-refresh"));
@@ -526,7 +526,9 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
                 <button type="button" className="btn btn-close" onClick={() => setConfirmCancel(false)} />
               </div>
               <div className="modal-body">
-                Cancel interview for {selected.length} candidate(s)? Panel slots will be freed and candidates return to Shortlisted / Qualified.
+                Cancel interview for {selected.length} candidate(s)? This frees the panel slot for the current invite.
+                Round 1 returns to Shortlisted (Candidate Pool). Later rounds return to the previous round as Qualified
+                (still in Interview Pool) — not Invite Sent. Qualified candidates cannot be cancelled here.
               </div>
               <div className="modal-footer">
                 <button type="button" className="btn btn-secondary" onClick={() => setConfirmCancel(false)}>Keep</button>

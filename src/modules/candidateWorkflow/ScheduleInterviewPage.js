@@ -176,7 +176,10 @@ const ScheduleInterviewPage = () => {
   /** { title, message } shown in a modal when the schedule request fails. */
   const [scheduleError, setScheduleError] = useState(null);
 
-  const goBack = () => navigate("/candidate-workflow", { state: { restore: returnTo } });
+  const goBack = () => navigate("/candidate-workflow", {
+    replace: true,
+    state: { restore: returnTo },
+  });
 
   useEffect(() => {
     if (!returnTo.requisitionId) return;

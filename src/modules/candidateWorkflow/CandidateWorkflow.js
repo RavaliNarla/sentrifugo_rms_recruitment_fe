@@ -4,10 +4,13 @@ import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import recruiterApiService from "../../core/recruiterApiService";
 import SearchableSelect from "../../shared/SearchableSelect";
+import { loadWorkflowContext, saveWorkflowContext } from "../../shared/workflowContext";
 import CandidatePoolTab from "./components/CandidatePoolTab";
 import InterviewPoolTab from "./components/InterviewPoolTab";
 import CompensationPoolTab from "./components/CompensationPoolTab";
 import OfferPoolTab from "./components/OfferPoolTab";
+
+const CW_CONTEXT_KEY = "candidate-workflow";
 
 const TAB_ICONS = {
   CANDIDATE_POOL: "bi-people",
@@ -32,8 +35,15 @@ const CandidateWorkflow = () => {
 
   const navigate = useNavigate();
   const location = useLocation();
-  // Coming back from the Schedule Interviews page: reselect the same requisition / position / tab.
-  const restore = location.state?.restore || {};
+  // Route state from Schedule Interviews, else last session context (sidebar remount / refresh).
+  const restoreRef = useRef(null);
+  if (restoreRef.current == null) {
+    const fromNav = location.state?.restore;
+    restoreRef.current = (fromNav && (fromNav.requisitionId || fromNav.positionId))
+      ? fromNav
+      : (loadWorkflowContext(CW_CONTEXT_KEY) || {});
+  }
+  const restore = restoreRef.current;
   const pendingPositionIdRef = useRef(restore.positionId || "");
 
   const [activeTab, setActiveTab] = useState(
@@ -41,7 +51,11 @@ const CandidateWorkflow = () => {
   );
   const [requisitions, setRequisitions] = useState([]);
   const [positionsByReqId, setPositionsByReqId] = useState({});
-  const [locationFilter, setLocationFilter] = useState(isPlantUser && userLocationId ? userLocationId : "");
+  const [reqsReady, setReqsReady] = useState(false);
+  const [locationFilter, setLocationFilter] = useState(() => {
+    if (isPlantUser && userLocationId) return userLocationId;
+    return restore.locationFilter || "";
+  });
   const [requisitionId, setRequisitionId] = useState(restore.requisitionId || "");
   const [positionId, setPositionId] = useState("");
   // Once a tab has been switched to, keep it mounted (just hidden) so revisiting it doesn't
@@ -57,6 +71,16 @@ const CandidateWorkflow = () => {
       setLocationFilter(userLocationId);
     }
   }, [isPlantUser, userLocationId]);
+
+  // Persist selection so schedule → back (and sidebar remount) keep continuity.
+  useEffect(() => {
+    saveWorkflowContext(CW_CONTEXT_KEY, {
+      locationFilter: isPlantUser ? (userLocationId || locationFilter) : locationFilter,
+      requisitionId,
+      positionId,
+      activeTab,
+    });
+  }, [locationFilter, requisitionId, positionId, activeTab, isPlantUser, userLocationId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -75,8 +99,12 @@ const CandidateWorkflow = () => {
         }));
         if (cancelled) return;
         setPositionsByReqId(Object.fromEntries(entries));
+        setReqsReady(true);
       })
-      .catch(() => toast.error("Failed to load requisitions"));
+      .catch(() => {
+        toast.error("Failed to load requisitions");
+        setReqsReady(true);
+      });
     return () => { cancelled = true; };
   }, []);
 
@@ -109,14 +137,16 @@ const CandidateWorkflow = () => {
     return list.filter((p) => p.locationId === locationFilter);
   }, [positionsByReqId, requisitionId, locationFilter]);
 
-  // Drop stale selection when location / req filter changes.
+  // Drop stale selection when location / req filter changes — only after masters are loaded
+  // (otherwise restore from Schedule Interviews is cleared while requisitions are still []).
   useEffect(() => {
+    if (!reqsReady) return;
     if (requisitionId && !filteredRequisitions.some((r) => r.id === requisitionId)) {
       setRequisitionId("");
       setPositionId("");
       pendingPositionIdRef.current = "";
     }
-  }, [filteredRequisitions, requisitionId]);
+  }, [filteredRequisitions, requisitionId, reqsReady]);
 
   useEffect(() => {
     if (!requisitionId) {
@@ -129,18 +159,26 @@ const CandidateWorkflow = () => {
       setPositionId(pending);
       return;
     }
+    if (!reqsReady) return;
     if (positionId && !positions.some((p) => p.id === positionId)) {
       setPositionId("");
     }
-  }, [requisitionId, positions, positionId]);
+  }, [requisitionId, positions, positionId, reqsReady]);
 
   /**
    * candidates: [{ id, name }] - in reschedule mode each also carries its current
    * { panelId, panelName, interviewDate, startTime, endTime, durationMinutes, roundName }.
    */
   const openSchedulePage = (candidates, round = 1, mode = "schedule") => {
+    const returnTo = {
+      locationFilter,
+      requisitionId,
+      positionId,
+      activeTab,
+    };
+    saveWorkflowContext(CW_CONTEXT_KEY, returnTo);
     navigate("/candidate-workflow/schedule-interview", {
-      state: { candidates, round, mode, returnTo: { requisitionId, positionId, activeTab } },
+      state: { candidates, round, mode, returnTo },
     });
   };
 
