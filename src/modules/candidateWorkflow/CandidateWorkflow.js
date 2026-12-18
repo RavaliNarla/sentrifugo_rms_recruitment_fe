@@ -7,6 +7,7 @@ import SearchableSelect from "../../shared/SearchableSelect";
 import { stashReturnContext, takeReturnContext } from "../../shared/workflowContext";
 import CandidatePoolTab from "./components/CandidatePoolTab";
 import InterviewPoolTab from "./components/InterviewPoolTab";
+import ScreeningPoolTab from "./components/ScreeningPoolTab";
 import CompensationPoolTab from "./components/CompensationPoolTab";
 import OfferPoolTab from "./components/OfferPoolTab";
 
@@ -15,6 +16,7 @@ const CW_CONTEXT_KEY = "candidate-workflow";
 const TAB_ICONS = {
   CANDIDATE_POOL: "bi-people",
   INTERVIEW_POOL: "bi-person-video3",
+  SCREENING_POOL: "bi-folder2-open",
   COMPENSATION_POOL: "bi-cash-coin",
   OFFER_POOL: "bi-check2-circle",
 };
@@ -29,6 +31,7 @@ const CandidateWorkflow = () => {
   const tabs = [
     { key: "CANDIDATE_POOL", label: "Candidate Pool", privilege: "CandidatePool" },
     { key: "INTERVIEW_POOL", label: "Interview Pool", privilege: "InterviewPool" },
+    { key: "SCREENING_POOL", label: "Screening Pool", privilege: "InterviewPool" },
     { key: "COMPENSATION_POOL", label: "Compensation Management", privilege: "CompensationPool" },
     { key: "OFFER_POOL", label: "Offer Pool", privilege: "OfferPool" },
   ].filter((t) => privileges[t.privilege]);
@@ -270,6 +273,11 @@ const CandidateWorkflow = () => {
             {visitedTabs.has("INTERVIEW_POOL") && (
               <div style={{ display: activeTab === "INTERVIEW_POOL" ? "block" : "none" }}>
                 <InterviewPoolTab positionId={positionId} isActive={activeTab === "INTERVIEW_POOL"} onScheduleInterviews={openSchedulePage} />
+              </div>
+            )}
+            {visitedTabs.has("SCREENING_POOL") && (
+              <div style={{ display: activeTab === "SCREENING_POOL" ? "block" : "none" }}>
+                <ScreeningPoolTab positionId={positionId} isActive={activeTab === "SCREENING_POOL"} />
               </div>
             )}
             {visitedTabs.has("COMPENSATION_POOL") && (

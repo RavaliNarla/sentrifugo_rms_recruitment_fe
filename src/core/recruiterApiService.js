@@ -103,6 +103,21 @@ const recruiterApiService = {
   submitScore: (payload) => recruiterApi.post("/interview-pool/score", payload),
   submitScoreBatch: (payload) => recruiterApi.post("/interview-pool/score-batch", payload),
 
+  // Screening Pool
+  getScreeningDefaultRequirements: (positionId) =>
+    recruiterApi.get("/screening-pool/default-requirements", { params: { positionId } }),
+  inviteScreeningDocuments: (payload) => recruiterApi.post("/screening-pool/invite", payload),
+  searchScreeningPool: (params) => recruiterApi.get("/screening-pool/search", { params }),
+  updateScreeningRequirements: (candidateId, requirements) =>
+    recruiterApi.put(`/screening-pool/${candidateId}/requirements`, requirements),
+  getScreeningDocuments: (candidateId) => recruiterApi.get(`/screening-pool/${candidateId}/documents`),
+  approveScreeningDocuments: (candidateId) => recruiterApi.post(`/screening-pool/${candidateId}/approve`),
+  rejectScreeningDocuments: (candidateId) => recruiterApi.post(`/screening-pool/${candidateId}/reject`),
+  reopenScreening: (candidateId) => recruiterApi.post(`/screening-pool/${candidateId}/reopen`),
+  restartScreening: (candidateId, requirements) =>
+    recruiterApi.post(`/screening-pool/${candidateId}/restart`, requirements || null),
+  cancelScreening: (candidateId) => recruiterApi.post(`/screening-pool/${candidateId}/cancel`),
+
   // Compensation Management
   moveToCompensation: (candidateIds) => recruiterApi.post("/compensation-pool/move-in", candidateIds),
   updateCompensationDetails: (candidateId, details) => recruiterApi.put(`/compensation-pool/${candidateId}/details`, details),
@@ -117,11 +132,11 @@ const recruiterApiService = {
   getPendingOfferApprovals: (params) => recruiterApi.get("/offers/pending-approval", { params }),
   getOfferByCandidate: (candidateId) => recruiterApi.get(`/offers/by-candidate/${candidateId}`),
   getOfferApprovalHistory: (id) => recruiterApi.get(`/offers/${id}/approval-history`),
-  /** QUALIFIED Interview Pool → HRMS onboarding (joining date = today on BE). */
-  sendInterviewPoolToOnboarding: (candidateIds) => {
+  /** ACCEPTED offers → HRMS onboarding; uses offer joining date; forwards sessionStorage hrms_access_token. */
+  sendOffersToOnboarding: (candidateIds) => {
     const token = sessionStorage.getItem("hrms_access_token");
     const headers = token ? { "X-Hrms-Authorization": `Bearer ${token}` } : {};
-    return recruiterApi.post("/interview-pool/send-to-onboarding", candidateIds, { headers });
+    return recruiterApi.post("/offers/send-to-onboarding", candidateIds, { headers });
   },
 
   // Dashboard

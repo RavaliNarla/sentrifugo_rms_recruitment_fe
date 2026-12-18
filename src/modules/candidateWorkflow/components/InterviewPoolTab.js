@@ -4,9 +4,9 @@ import { toast } from "react-toastify";
 import recruiterApiService from "../../../core/recruiterApiService";
 import SearchableSelect from "../../../shared/SearchableSelect";
 import Pagination from "../../../shared/Pagination";
-import ConfirmModal from "../../../shared/ConfirmModal";
 import { formatDate } from "../../../shared/dateFormat";
 import { formatTime12 } from "../../../shared/TimeInput";
+import ScreeningRequirementsEditor, { hasAnyRequirement } from "./ScreeningRequirementsEditor";
 
 const STATUS_PILL = {
   INVITE_SENT: "status-pill-info",
@@ -14,7 +14,6 @@ const STATUS_PILL = {
   DECLINED: "status-pill-danger",
   QUALIFIED: "status-pill-success",
   DISQUALIFIED: "status-pill-danger",
-  SENT_TO_ONBOARDING: "status-pill-info",
 };
 
 const STATUS_LABELS = {
@@ -23,14 +22,12 @@ const STATUS_LABELS = {
   DECLINED: "DECLINED",
   QUALIFIED: "QUALIFIED",
   DISQUALIFIED: "DISQUALIFIED",
-  SENT_TO_ONBOARDING: "SENT TO ONBOARDING",
 };
 
-/** Display-only: R{round} + status (e.g. R1 QUALIFIED). SENT TO ONBOARDING has no round prefix. */
+/** Display-only: R{round} + status (e.g. R1 QUALIFIED). */
 const poolStatusLabel = (status, round) => {
   if (!status) return "-";
   const label = STATUS_LABELS[status] || String(status).replace(/_/g, " ");
-  if (status === "SENT_TO_ONBOARDING") return label;
   const r = round != null && round !== "" ? Number(round) : 1;
   const roundNum = Number.isFinite(r) && r > 0 ? r : 1;
   return `R${roundNum} ${label}`;
@@ -43,8 +40,7 @@ const formatRoundCell = (round, roundName) => {
   return name ? `${roundNum} (${name})` : String(roundNum);
 };
 
-const STATUS_FILTER_OPTIONS = ["INVITE_SENT", "SCHEDULED", "DECLINED", "QUALIFIED", "DISQUALIFIED", "SENT_TO_ONBOARDING"];
-const ROUND_STATUS_FILTER_OPTIONS = STATUS_FILTER_OPTIONS.filter((s) => s !== "SENT_TO_ONBOARDING");
+const STATUS_FILTER_OPTIONS = ["INVITE_SENT", "SCHEDULED", "DECLINED", "QUALIFIED", "DISQUALIFIED"];
 
 const COMPETENCY_LABELS = [
   { key: "TECHNICAL_KNOWLEDGE", label: "Technical Knowledge" },
@@ -195,10 +191,11 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
   /** Rounds present for this position (R1, R2, ...) - builds the status filter options. */
   const [rounds, setRounds] = useState([1]);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [confirmMove, setConfirmMove] = useState(false);
-  const [sendingOnboarding, setSendingOnboarding] = useState(false);
   /** Row whose interviewer feedback popup is open (null = closed). */
   const [feedbackRow, setFeedbackRow] = useState(null);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteReq, setInviteReq] = useState(null);
+  const [inviteSending, setInviteSending] = useState(false);
 
   const load = async (silent) => {
     if (!silent) setLoading(true);
@@ -272,14 +269,12 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
   };
 
   const selectedRows = rows.filter((r) => selected.includes(r.candidateId));
-  const canSendToOnboarding = selectedRows.length > 0
-    && selectedRows.every((r) => r.applicationStatus === "QUALIFIED");
-  const canMove = selectedRows.length > 0
-    && selectedRows.every((r) => r.applicationStatus === "SENT_TO_ONBOARDING");
+  const canMove = selectedRows.length > 0 && selectedRows.every((r) => r.applicationStatus === "QUALIFIED");
+  /** Invite to Submit Documents — exactly one QUALIFIED candidate. */
+  const canInviteDocuments = selectedRows.length === 1 && selectedRows[0]?.applicationStatus === "QUALIFIED";
 
   const canSelectRow = (r) =>
     r.applicationStatus === "QUALIFIED"
-    || r.applicationStatus === "SENT_TO_ONBOARDING"
     || ((r.applicationStatus === "SCHEDULED" || r.applicationStatus === "INVITE_SENT")
       && Number(r.membersScored || 0) === 0);
 
@@ -305,22 +300,7 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
     return rounds.every((x) => x === first) ? first : null;
   })();
 
-  const handleSendToOnboarding = async () => {
-    setSendingOnboarding(true);
-    try {
-      await recruiterApiService.sendInterviewPoolToOnboarding(selected);
-      toast.success("Candidate(s) sent to onboarding successfully");
-      setSelected([]);
-      load();
-    } catch (e) {
-      toast.error(e.response?.data?.message || "Failed to send to onboarding");
-    } finally {
-      setSendingOnboarding(false);
-    }
-  };
-
   const handleMoveToCompensation = async () => {
-    setConfirmMove(false);
     try {
       await recruiterApiService.moveToCompensation(selected);
       toast.success("Candidate(s) moved to Compensation Management successfully");
@@ -328,6 +308,40 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
       load();
     } catch (e) {
       toast.error(e.response?.data?.message || "Failed to move candidates");
+    }
+  };
+
+  const openInviteDocuments = async () => {
+    if (!canInviteDocuments) return;
+    try {
+      const res = await recruiterApiService.getScreeningDefaultRequirements(positionId);
+      setInviteReq(res.data?.data || null);
+      setInviteOpen(true);
+    } catch (e) {
+      toast.error(e.response?.data?.message || "Failed to load document checklist");
+    }
+  };
+
+  const sendInviteDocuments = async () => {
+    if (!canInviteDocuments || !inviteReq) return;
+    if (!hasAnyRequirement(inviteReq)) {
+      toast.error("Select at least one document requirement.");
+      return;
+    }
+    setInviteSending(true);
+    try {
+      await recruiterApiService.inviteScreeningDocuments({
+        candidateId: selectedRows[0].candidateId,
+        requirements: inviteReq,
+      });
+      toast.success("Document invitation sent");
+      setInviteOpen(false);
+      setSelected([]);
+      load();
+    } catch (e) {
+      toast.error(e.response?.data?.message || "Failed to send invitation");
+    } finally {
+      setInviteSending(false);
     }
   };
 
@@ -360,8 +374,7 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
             ariaLabel="Status filter"
             options={[
               { value: "", label: "All Statuses" },
-              ...rounds.flatMap((r) => ROUND_STATUS_FILTER_OPTIONS.map((s) => ({ value: `${r}|${s}`, label: poolStatusLabel(s, r) }))),
-              { value: "|SENT_TO_ONBOARDING", label: "SENT TO ONBOARDING" },
+              ...rounds.flatMap((r) => STATUS_FILTER_OPTIONS.map((s) => ({ value: `${r}|${s}`, label: poolStatusLabel(s, r) }))),
             ]}
           />
           <div className="search-boxpost">
@@ -411,18 +424,14 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
               Schedule Next Round ({selected.length})
             </button>
           )}
-          {canSendToOnboarding && (
-            <button
-              type="button"
-              className="btn btn-blue-dark"
-              disabled={sendingOnboarding}
-              onClick={handleSendToOnboarding}
-            >
-              {sendingOnboarding ? "Sending..." : `Send to Onboarding (${selected.length})`}
+          {canInviteDocuments && (
+            <button type="button" className="btn btn-blue-dark" onClick={openInviteDocuments}>
+              <i className="bi bi-send me-1" />
+              Invite to Submit Documents
             </button>
           )}
           {canMove && (
-            <button type="button" className="btn btn-blue-dark" onClick={() => setConfirmMove(true)}>
+            <button type="button" className="btn btn-blue-dark" onClick={handleMoveToCompensation}>
               Move to Compensation Section ({selected.length})
             </button>
           )}
@@ -517,6 +526,27 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
 
       <InterviewFeedbackModal row={feedbackRow} onClose={() => setFeedbackRow(null)} />
 
+      <Modal show={inviteOpen} onHide={() => setInviteOpen(false)} centered size="lg">
+        <Modal.Header closeButton>
+          <Modal.Title className="text-app-primary fs-5">
+            Invite to Submit Documents — {selectedRows[0]?.candidateName}
+          </Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <p className="text-muted fs-14">Select documents the candidate must upload. Uncheck anything not needed.</p>
+          {inviteReq && (
+            <ScreeningRequirementsEditor value={inviteReq} onChange={setInviteReq} disabled={inviteSending} />
+          )}
+        </Modal.Body>
+        <Modal.Footer>
+          <button type="button" className="btn btn-outline-secondary" onClick={() => setInviteOpen(false)}>Cancel</button>
+          <button type="button" className="btn btn-blue-dark" disabled={inviteSending || !inviteReq} onClick={sendInviteDocuments}>
+            <i className="bi bi-send me-1" />
+            {inviteSending ? "Sending..." : "Send invitation"}
+          </button>
+        </Modal.Footer>
+      </Modal>
+
       {confirmCancel && (
         <div className="modal show d-block" style={{ background: "rgba(0,0,0,0.45)" }}>
           <div className="modal-dialog modal-dialog-centered">
@@ -538,16 +568,6 @@ const InterviewPoolTab = ({ positionId, isActive, onScheduleInterviews }) => {
           </div>
         </div>
       )}
-
-      <ConfirmModal
-        show={confirmMove}
-        title="Move to Compensation?"
-        message={`Please make sure the entire pre-onboarding flow is completed for the selected candidate(s) before moving them to the Compensation pool.\n\nAre you sure you want to move ${selected.length} candidate(s) to Compensation?`}
-        confirmLabel="Yes, move"
-        cancelLabel="Cancel"
-        onConfirm={handleMoveToCompensation}
-        onCancel={() => setConfirmMove(false)}
-      />
     </div>
   );
 };
