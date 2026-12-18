@@ -58,9 +58,31 @@ const ScreeningDocumentsModal = ({ row, onClose, onChanged, onRestartRequested }
   const [previewError, setPreviewError] = useState(null);
   const [busy, setBusy] = useState(null);
   const [expiredPrompt, setExpiredPrompt] = useState(false);
+  const [photoBlobUrl, setPhotoBlobUrl] = useState(null);
   const cache = useRef(new Map());
 
   const candidateId = row?.candidateId;
+  const candidatePhotoPath = row?.photoUrl;
+
+  useEffect(() => {
+    if (!candidatePhotoPath) {
+      setPhotoBlobUrl(null);
+      return undefined;
+    }
+    let cancelled = false;
+    let url = null;
+    recruiterApiService.fetchFileBlobUrl(candidatePhotoPath)
+      .then((u) => {
+        url = u;
+        if (!cancelled) setPhotoBlobUrl(u);
+        else URL.revokeObjectURL(u);
+      })
+      .catch(() => { if (!cancelled) setPhotoBlobUrl(null); });
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [candidatePhotoPath]);
 
   useEffect(() => {
     if (!candidateId) return undefined;
@@ -205,7 +227,11 @@ const ScreeningDocumentsModal = ({ row, onClose, onChanged, onRestartRequested }
   return (
     <Modal show onHide={onClose} centered size="xl" dialogClassName="sp-docs-dialog" contentClassName="sp-docs-content">
       <div className="sp-docs-head">
-        <div className="sp-avatar">{initials(row.candidateName)}</div>
+        <div className="sp-avatar">
+          {photoBlobUrl ? (
+            <img src={photoBlobUrl} alt={row.candidateName} className="sp-avatar-img" onError={() => setPhotoBlobUrl(null)} />
+          ) : initials(row.candidateName)}
+        </div>
         <div className="flex-grow-1 min-w-0">
           <div className="sp-docs-name">{row.candidateName}</div>
           <div className="sp-docs-sub">{row.email}</div>
